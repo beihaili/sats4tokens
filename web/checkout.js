@@ -1,8 +1,8 @@
 // Checkout page: polls /api/order/:id, shows the lightning invoice, takes a pasted cashu token, or shows the address and
 // exact amount for a USDT/USDC transfer on the network the buyer picks.
-import { renderModels, money } from '/models.js?v=10';
-import { mountShop } from '/shop.js?v=3';
-import { USES, setupFor, loadPlan, copyText } from '/setup.js?v=1';
+import { renderModels, money } from '/models.js?v=11';
+import { mountShop } from '/shop.js?v=4';
+import { USES, setupFor, loadPlan, copyText } from '/setup.js?v=2';
 const id = location.pathname.split('/').pop();
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -58,6 +58,8 @@ function render(o) {
       renderModels($('#models'));
       $('#env').value = `OPENAI_BASE_URL=${o.apiKey.baseUrl}\nOPENAI_API_KEY=${o.apiKey.key}`;
       showTopup(o.apiKey.key);
+      // /chat reads the key from localStorage (same origin), so it never travels in a URL
+      $('#chat-link').onclick = () => { try { localStorage.setItem('s4t-chat-key', JSON.stringify(o.apiKey.key)); } catch { /* private mode: paste it there */ } };
       setupAuto(o.apiKey.key, o.auto, o.fiat);
     }
     renderTopups(o.topups ?? []);
@@ -83,7 +85,7 @@ function render(o) {
       $('#order p:last-child').textContent = bitcoinStatus(o.bitcoin);
       return;
     }
-    const again = o.kind === 'keytopup' ? 'Start a new top-up from the key\'s page.' : o.kind === 'key' ? '<a href="/">Start a new order</a>.' : 'Go back and start a new top-up.';
+    const again = o.kind === 'keytopup' ? 'Start a new top-up from the key\'s page.' : o.kind === 'key' ? '<a href="/buy">Start a new order</a>.' : 'Go back and start a new top-up.';
     $('#order').insertAdjacentHTML('beforeend', `<p class="bad">This order expired. ${again}</p>`);
     return;
   }

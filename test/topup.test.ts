@@ -95,6 +95,17 @@ function fakeNewApi(tokens: Tok[], userQuota = 100 * QPU) {
     log.push(`${method} ${u.pathname}${u.search}`);
     if (u.pathname === '/api/status') return ok({ quota_per_unit: QPU, price: PRICE, server_address: 'https://x' });
     if (u.pathname === '/api/user/self') return ok({ quota: userQuota, group: 'default' });
+    if (u.pathname === '/api/token/search') {
+      const k = u.searchParams.get('keyword') ?? '';
+      return ok([...db.values()].filter((t) => String(t.name).includes(k)));
+    }
+    if (u.pathname === '/api/token/' && method === 'POST') {
+      const id = Math.max(0, ...db.keys()) + 1;
+      db.set(id, { id, status: 1, used_quota: 0, group: 'default', allow_ips: '', ...body });
+      return ok(null);
+    }
+    const km = u.pathname.match(/^\/api\/token\/(\d+)\/key$/);
+    if (km && method === 'POST') return db.has(Number(km[1])) ? ok({ key: 'key' + km[1] }) : fail('record not found');
     let m = u.pathname.match(/^\/api\/token\/(\d+)$/);
     if (m && method === 'GET') {
       if (fx.failGets) throw new TypeError('fetch failed');
@@ -119,7 +130,7 @@ function fakeNewApi(tokens: Tok[], userQuota = 100 * QPU) {
       t.used_quota += fx.chargeBeforePut - fx.refundBeforePut;
       fx.chargeBeforePut = fx.refundBeforePut = 0;
       // like rc.22: every editable field comes from the body, missing ones are cleared
-      for (const k of ['name', 'status', 'expired_time', 'remain_quota', 'unlimited_quota', 'model_limits', 'allow_ips', 'group']) t[k] = body[k] ?? (typeof t[k] === 'number' ? 0 : '');
+      for (const k of ['name', 'status', 'expired_time', 'remain_quota', 'unlimited_quota', 'model_limits', 'model_limits_enabled', 'allow_ips', 'group']) t[k] = body[k] ?? (typeof t[k] === 'number' ? 0 : '');
       fx.puts++;
       if (fx.crashAfterPut) {
         fx.crashAfterPut = false;
@@ -263,4 +274,31 @@ test('pool: user quota minus what limited, usable tokens hold, across pages', as
   const p = await shop().pool();
   assert.deepEqual(p, { quota: 50, owed: 15, available: 35 });
   assert.equal(fx.log.filter((l) => l.startsWith('GET /api/token/?')).length, 2);
+});
+
+test('balance (chat page): one token read → used/remaining in FIAT, exhausted flag; a deleted key → undefined', async () => {
+  const fx = fakeNewApi([{ id: 7, remain_quota: 1_500_000, used_quota: 500_000 }, { id: 8, remain_quota: 0, used_quota: 2_000_000, status: 4 }]);
+  assert.deepEqual(await shop().balance(7), { used: 0.5, remaining: 1.5, exhausted: false });
+  assert.deepEqual(await shop().balance(8), { used: 2, remaining: 0, exhausted: true });
+  assert.equal(await shop().balance(9), undefined);
+  assert.equal(fx.puts, 0);
+});
+
+test('free chat token: created once with only the free models, reset to the day budget, exhausted → on, disabled stays off', async () => {
+  const fx = fakeNewApi([{ id: 7, remain_quota: 5, name: 'btc-other' }]);
+  const s = shop();
+  const t = await s.freeToken('s4t-free-chat', ['cheap-a', 'cheap-b']);
+  assert.equal(t.key, 'sk-key8');
+  assert.equal((await s.freeToken('s4t-free-chat', ['cheap-a', 'cheap-b'])).id, t.id, 'found again, not created twice');
+  assert.equal(fx.db.size, 2);
+  assert.deepEqual([fx.db.get(t.id)!.remain_quota, fx.db.get(t.id)!.model_limits], [0, 'cheap-a,cheap-b']);
+  // €1 at PRICE 0.5 = 2 units = 1,000,000 quota; yesterday's rest isn't carried over
+  fx.db.get(t.id)!.remain_quota = 123;
+  assert.deepEqual(await s.resetFreeToken(t.id, 1, ['cheap-a']), { status: 1 });
+  const tok = fx.db.get(t.id)!;
+  assert.deepEqual([tok.remain_quota, tok.model_limits, tok.model_limits_enabled, tok.name], [1_000_000, 'cheap-a', true, 's4t-free-chat']);
+  Object.assign(tok, { remain_quota: 0, status: 4 });
+  assert.deepEqual(await s.resetFreeToken(t.id, 1, ['cheap-a']), { status: 1 });
+  Object.assign(tok, { status: 2 });
+  assert.deepEqual(await s.resetFreeToken(t.id, 1, ['cheap-a']), { status: 2 }, 'the operator switched it off: stays off');
 });

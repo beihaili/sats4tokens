@@ -12,19 +12,20 @@
   <meta property="og:site_name" content="Sats4Tokens">
   <meta property="og:title" content="Sats4Tokens — Claude Code on sats, ~60% below list price">
   <meta property="og:description" content="Claude Opus, Fable and GPT for bitcoin, about 60% below list price. Pay with Lightning or Cashu, get a key that works in Claude Code. No signup, no KYC.">
-  <meta property="og:url" content="https://sats4tokens.bhbtc.xyz/">
+  <meta property="og:url" content="https://sats4tokens.bhbtc.xyz/buy">
   <meta property="og:image" content="https://sats4tokens.bhbtc.xyz/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Sats4Tokens: pay from €1 in bitcoin, get a capped API key, use any model">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/style.css?v=support-20261109">
+  <link rel="stylesheet" href="/style.css?v=tag-20261109">
 </head>
 <body class="home">
   <main class="checkout">
     <header class="top">
       <a class="brand" href="/"><img src="/mark.svg" alt="" width="56" height="35"><span>Sats<i>4</i>Tokens</span></a>
       <nav class="nav">
+        <a href="/">Chat free</a>
         <a href="/network">Network</a>
         <a href="https://github.com/beihaili/sats4tokens/blob/main/docs/user-guide.md">Guide</a>
         <a href="https://github.com/beihaili/sats4tokens">GitHub</a>
@@ -34,12 +35,12 @@
     <section class="hero">
       <h1>Claude Code on sats, <span id="off">~60%</span> below list price.</h1>
       <p class="lede">Pay with Lightning or Cashu, get an API key for Claude, GPT, DeepSeek, Kimi and more. No signup, no email, no KYC.</p>
-      <!-- the price tag: filled from /api/compare (Claude Opus 5.5); the struck prices draw their line once on load -->
+      <!-- the price tag: filled from /api/compare (Claude Opus 5.5); the struck list price draws its line once on load.
+           Only the maker's list price here; other resellers appear in the comparison table further down. -->
       <div id="tag" class="pricetag" hidden>
         <p class="pt-model"><b id="tag-model">Claude Opus 5.5</b>, per 1M output tokens</p>
         <div class="pt-row">
           <div class="pt was"><s id="tag-list"></s><span>Anthropic list</span></div>
-          <div class="pt was"><s id="tag-ppq"></s><span>ppq.ai</span></div>
           <div class="pt now"><b id="tag-ours"></b><span>Sats4Tokens</span></div>
         </div>
       </div>
@@ -155,7 +156,7 @@
     <button id="bar-btn" type="button" class="primary">Pay →</button>
   </div>
   <script type="module">
-    import { mountHome } from '/home.js?v=2';
+    import { mountHome } from '/home.js?v=4';
     const $ = (s) => document.querySelector(s);
     // funnel: which post brought this visitor (?ref=x, kept for this browser's later purchases), one beacon per load
     let ref = new URLSearchParams(location.search).get('ref') || '';
@@ -166,7 +167,9 @@
       first = !localStorage.getItem('s4t-seen');
       localStorage.setItem('s4t-seen', '1');
     } catch {}
-    fetch('/api/hit', { method: 'POST', body: JSON.stringify({ ref, first }), keepalive: true }).catch(() => {});
+    // the chat at / already counted this visit when the visitor came from there
+    const fromUs = (() => { try { return new URL(document.referrer).origin === location.origin; } catch { return false; } })();
+    if (!fromUs) fetch('/api/hit', { method: 'POST', body: JSON.stringify({ ref, first }), keepalive: true }).catch(() => {});
     void showCompare();
     void mountHome({ ref });
 
@@ -183,7 +186,6 @@
       $('#tag-model').textContent = hero.name;
       const tag = (x) => '$' + x.toFixed(2); // a price tag shows cents: $20.00, $21.10, $8.14
       $('#tag-list').textContent = tag(hero.list[1]);
-      $('#tag-ppq').textContent = tag(hero.ppq[1]);
       $('#tag-ours').textContent = tag(hero.ours[1]);
       $('#tag').hidden = false;
       $('#ppq-link').href = c.sources.ppq;

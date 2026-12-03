@@ -1,16 +1,20 @@
 // HTTP side of the gateway. Speaks EPay to new-api, serves the checkout page to the customer.
 //
 //   GET|POST /submit.php             new-api redirects the customer here (signed EPay params)
-//   GET      /                       key shop: buy an AI API key with bitcoin, no account (web/index.html)
+//   GET      /                       chat (web/chat.html; also /chat): free models without a key, every model with one
+//   GET      /buy                    key shop: buy an AI API key with bitcoin, no account (web/index.html)
 //   GET      /api/shop               key shop settings {enabled, amounts, fiat, sats, bonus, soldOut, support}
 //   POST     /api/buy                {money} → new key order {id}; once paid, its page shows the key
 //                                    {money, key} → top-up of a key sold here (its page never shows the key)
 //                                    (an unpaid one of the same amount is handed back {id, reused}; at most 3 open: 429)
 //   POST     /api/autotopup          {key, nwc?, money, below, perDay} → auto top-up over Nostr Wallet Connect on
 //                                    {key, off: true} → turn it off; {key} → its status (never the connection string)
+//   GET      /api/free               free chat: {enabled, models, perDay, left (this visitor today), maxTokens, spent}
+//   POST     /api/free/chat          {model, messages} → one free reply, streamed (FREE_MODELS only, text, capped; free.ts)
+//   POST     /api/key                {key} → that key's balance {used, remaining, exhausted, fiat, baseUrl} (chat page)
 //   GET      /api/models             key shop: models a key can call + prices (FIAT per 1M tokens, from new-api)
 //   GET      /api/compare            homepage price check: our live price vs list price and ppq.ai (USD per 1M tokens)
-//   POST     /api/hit                homepage beacon {ref, first} for the funnel counts (no IP, no cookie)
+//   POST     /api/hit                page beacon {ref, first, page?} for the funnel counts (no IP, no cookie)
 //   GET      /pay/:id                checkout page (web/checkout.html)
 //   GET      /api/order/:id          order status for the checkout page (polled)
 //   POST     /api/order/:id/invoice  create the lightning invoice (lazily, when the customer picks ⚡)
@@ -53,6 +57,7 @@ import { bitcoinFromEnv, recordBitcoin } from './bitcoin.ts';
 import { railsFromEnv } from './chain.ts';
 import { StableWatcher, publicStable, quoteStable } from './stable.ts';
 import { ProofDesk, Esplora, ClaimError, proofFromEnv } from './btcproof.ts';
+import { FreeDesk, VisitorCounts, freeFromEnv, trimMessages, freeError } from './free.ts';
 
 const PORT = Number(process.env.PORT ?? 8090);
 const PID = process.env.EPAY_PID ?? '1001';
@@ -97,6 +102,10 @@ const STABLE_LATE_MS = Number(process.env.STABLE_LATE_HOURS || 24) * 3600_000;
 
 const root = path.resolve(import.meta.dirname, '..', 'web');
 const ledger = new Ledger(path.join(DATA_DIR, 'ledger.json'));
+// Free chat (optional, FREE_MODELS): visitors without a key chat with a few cheap models, paid from the pool (free.ts)
+const FREE = freeFromEnv(process.env);
+const freeDesk = shop && FREE ? new FreeDesk(FREE, shop, () => (ledger.data.free ??= {}), () => ledger.save()) : undefined;
+const visitors = FREE ? new VisitorCounts(FREE.perDay) : undefined;
 const gw = await Gateway.open(ledger, MINT_URL, loadSeed(DATA_DIR));
 // homepage views per day and ref, joined with the ledger's orders on the admin page (written every minute)
 const funnel = new Funnel(path.join(DATA_DIR, 'funnel.json'));
@@ -309,6 +318,112 @@ async function newShopOrder(amount: string, parent?: Order, ref = 'direct', curr
 }
 
 /**
+ * Balance of a key sold here, for the chat page (/chat): the key in the body is the authorization, as for top-ups.
+ * Also the base URL that key calls, so a self-hosted shop whose API sits on another host still works.
+ * Never returns the order id: the chat page only holds the key.
+ */
+async function keyInfo(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  if (!shop) return send(res, 404, { error: 'key shop not enabled' });
+  if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+  const b = JSON.parse((await readBody(req)) || '{}') as { key?: unknown };
+  const k = b.key === undefined ? undefined : findKeyOrder(ledger.data, String(b.key));
+  if (!k?.apiKey) return send(res, 404, { error: 'unknown key' });
+  try {
+    const bal = await shop.balance(k.apiKey.tokenId);
+    if (!bal) return send(res, 410, { error: 'this key no longer exists' });
+    return send(res, 200, { ...bal, fiat: fiat(), baseUrl: k.apiKey.baseUrl });
+  } catch (e) {
+    return send(res, 502, { error: (e as Error).message });
+  }
+}
+
+/** The visitor's IP for the free-chat count: Cloudflare's header in front of the tunnel, else the socket. Never stored. */
+function visitorIp(req: http.IncomingMessage): string {
+  const cf = String(req.headers['cf-connecting-ip'] ?? '').trim();
+  if (cf) return cf;
+  const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+  return fwd || req.socket.remoteAddress || '?';
+}
+
+/** GET /api/free: which models are free, and how many free messages this visitor has left today. */
+function freeInfo(req: http.IncomingMessage, res: http.ServerResponse): void {
+  if (!freeDesk || !visitors) return send(res, 200, { enabled: false });
+  const now = Date.now();
+  const c = freeDesk.cfg;
+  return send(res, 200, { enabled: true, models: c.models, perDay: c.perDay, left: visitors.left(visitorIp(req), now),
+    maxTokens: c.maxTokens, spent: freeDesk.spent(now) });
+}
+
+/**
+ * POST /api/free/chat {model, messages}: one free reply, streamed (OpenAI chat-completions SSE, as new-api sends it).
+ * Text only, trimmed (free.ts); the visitor's message counts once the model answers. Errors: {kind, error}.
+ */
+async function freeChat(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  if (!freeDesk || !visitors || !shop) return send(res, 404, { kind: 'off', error: 'free chat is off' });
+  if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+  let b: { model?: unknown; messages?: unknown };
+  try {
+    b = JSON.parse((await readBody(req)) || '{}');
+  } catch {
+    return send(res, 400, { kind: 'input', error: 'bad JSON' });
+  }
+  const cfg = freeDesk.cfg;
+  if (!cfg.models.includes(String(b.model))) return send(res, 403, { kind: 'paid', error: 'This model needs a key.' });
+  const messages = trimMessages(b.messages, cfg);
+  if (typeof messages === 'string') return send(res, 400, { kind: 'input', error: messages });
+  const ip = visitorIp(req);
+  const now = Date.now();
+  const spent = () => {
+    const e = freeError(401, '');
+    return send(res, e.status, { kind: e.kind, error: e.error, left: visitors.left(ip, now) });
+  };
+  if (freeDesk.spent(now)) return spent();
+  if (!visitors.take(ip, now)) {
+    return send(res, 429, { kind: 'limit', left: 0,
+      error: `That's your ${cfg.perDay} free messages for today. Get a key to keep chatting (no account), or come back tomorrow.` });
+  }
+  let key: string;
+  try {
+    key = await freeDesk.ready(now);
+  } catch (e) {
+    visitors.refund(ip, now);
+    console.log(`🆓 free chat: ${(e as Error).message}`);
+    return send(res, 503, { kind: 'down', error: 'Free chat is unavailable right now. Try again in a minute.' });
+  }
+  const ctrl = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) ctrl.abort(); }); // the visitor pressed Stop or left
+  let r: Response;
+  try {
+    r = await fetch(shop.url + '/v1/chat/completions', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: b.model, messages, stream: true, stream_options: { include_usage: true }, max_tokens: cfg.maxTokens }),
+      signal: ctrl.signal,
+    });
+  } catch {
+    visitors.refund(ip, now);
+    if (ctrl.signal.aborted) return void res.end();
+    return send(res, 502, { kind: 'upstream', error: "Couldn't reach the model. Retry in a moment." });
+  }
+  if (!r.ok || !r.body) {
+    const text = await r.text().catch(() => '');
+    visitors.refund(ip, now);
+    const e = freeError(r.status, text);
+    if (e.kind === 'budget') {
+      freeDesk.markSpent(now);
+      freeDesk.forget(); // re-read the token next day (it may have been deleted or re-keyed)
+      console.log(`🆓 free chat: budget spent for today (new-api ${r.status})`);
+    }
+    return send(res, e.status, { kind: e.kind, error: e.error, left: visitors.left(ip, now) });
+  }
+  res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', 'x-free-left': String(visitors.left(ip, now)) });
+  try {
+    for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
+  } catch { /* the visitor left, or the stream broke: what arrived stays */ }
+  res.end();
+}
+
+/**
  * Auto top-up settings of a key sold here (the key in the body is the authorization, as for top-ups). Saving checks
  * the connection string and asks the wallet's relay whether it can pay invoices; it never sends a payment itself.
  */
@@ -379,6 +494,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   if (p === '/submit.php') return submit(req, res, url);
   if (p === '/api/buy') return buy(req, res);
   if (p === '/api/autotopup') return autotopup(req, res);
+  if (p === '/api/key') return keyInfo(req, res);
+  if (p === '/api/free') return freeInfo(req, res);
+  if (p === '/api/free/chat') return freeChat(req, res);
   if (p === '/api/proof' || p.startsWith('/api/proof/')) return proof(req, res, p);
   if (p === '/api/shop') {
     // sats: today's price of each amount, for the buy buttons (an order locks its own price when it's made)
@@ -414,8 +532,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   }
   if (p === '/api/hit') {
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-    const b = JSON.parse((await readBody(req)) || '{}') as { ref?: unknown; first?: unknown };
-    if (!/bot|crawl|spider|preview|headless/i.test(req.headers['user-agent'] ?? '')) funnel.hit(cleanRef(b.ref), b.first === true, Date.now());
+    const b = JSON.parse((await readBody(req)) || '{}') as { ref?: unknown; first?: unknown; page?: unknown };
+    // /claim counts under 'proof-<ref>', the same row as the trial keys it hands out (views → claims per channel)
+    const ref = (b.page === 'claim' ? 'proof-' : '') + cleanRef(b.ref);
+    if (!/bot|crawl|spider|preview|headless/i.test(req.headers['user-agent'] ?? '')) funnel.hit(ref, b.first === true, Date.now());
     return send(res, 204, '');
   }
 
@@ -555,7 +675,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // static files; /pay/:id is the checkout page, /claude-code-bitcoin the ad landing page
   m = p.match(/^\/pay\/\w+$/);
   const file = path.join(root, m ? 'checkout.html'
-    : p === '/' ? 'index.html'
+    : p === '/' || p === '/chat' ? 'chat.html' // the chat is the front page (free models without a key)
+    : p === '/buy' ? 'index.html'
     : p === '/network' ? 'network.html'
     : p === '/claude-code-bitcoin' ? 'claude-code-bitcoin.html'
     : p === '/claim' ? 'claim.html'

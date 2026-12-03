@@ -171,7 +171,7 @@ h1 .sub { font-size: 18px; font-weight: 500; color: var(--muted); margin-left: .
 .cmp th a { color: inherit; }
 
 /* ------------------------------------------------------------------ homepage (body.home)
-   One loud thing: the price tag in the hero, where list and ppq prices get struck through. Everything else is quiet:
+   One loud thing: the price tag in the hero, where the list price gets struck through. Everything else is quiet:
    no stack of shadowed cards, sections separated by space and a hairline. System font (as the logo wordmark), with
    tabular figures so prices line up. */
 .home { --line: #dfe1e6; --strike: #9aa0ab; --save: #127a46; }
@@ -190,13 +190,12 @@ h1 .sub { font-size: 18px; font-weight: 500; color: var(--muted); margin-left: .
 .pricetag { margin: 30px 0 0; padding: 18px 0 4px; border-top: 2px solid var(--fg); font-variant-numeric: tabular-nums; }
 .pt-model { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
 .pt-model b { color: var(--fg); font-weight: 600; }
-.pt-row { display: grid; grid-template-columns: 1fr 1fr 1.25fr; align-items: end; gap: 12px; }
+.pt-row { display: grid; grid-template-columns: 1fr 1.25fr; align-items: end; gap: 12px; }
 .pt { display: flex; flex-direction: column; gap: 4px; }
 .pt span { color: var(--muted); font-size: 13px; }
 .pt.was s { position: relative; text-decoration: none; color: var(--strike); font-size: clamp(24px, 5vw, 34px); font-weight: 600; letter-spacing: -.02em; width: max-content; }
 .pt.was s::after { content: ""; position: absolute; left: -4%; right: -4%; top: 52%; height: 2.5px; background: var(--strike);
   transform-origin: left; animation: strike .45s cubic-bezier(.6, 0, .3, 1) both; }
-.pt.was + .pt.was s::after { animation-delay: .25s; }
 .pt.now b { color: var(--fg); font-size: clamp(40px, 9vw, 64px); font-weight: 800; letter-spacing: -.04em; line-height: .95; }
 .pt.now span { color: var(--save); font-weight: 600; }
 @keyframes strike { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -258,9 +257,9 @@ h1 .sub { font-size: 18px; font-weight: 500; color: var(--muted); margin-left: .
   }
   .home .pt-model { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px dashed #c7cbd1; }
   .home .pt-row { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; row-gap: 5px; align-items: center; }
-  .home .pt.was { grid-column: 1; flex-direction: row-reverse; justify-content: space-between; align-items: baseline; }
-  .home .pt.was s { font-size: 18px; }
-  .home .pt.now { grid-column: 2; grid-row: 1 / 3; padding-left: 18px; border-left: 1px solid var(--line); gap: 2px; }
+  .home .pt.was { grid-column: 1; }
+  .home .pt.was s { font-size: 24px; }
+  .home .pt.now { grid-column: 2; grid-row: 1; padding-left: 18px; border-left: 1px solid var(--line); gap: 2px; }
   .home .pt.now b { font-size: clamp(40px, 3.8vw, 56px); }
   .home .buy { display: grid; grid-template-columns: 1fr auto; margin: 0; border-top: 1px solid var(--line); padding: 26px 0 30px; }
   .home .buy h2, .home #compare h2, .home .about h2 { font-size: 26px; letter-spacing: -.035em; }

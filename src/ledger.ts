@@ -130,6 +130,8 @@ export interface LedgerData {
   // trial keys for bitcoin holders (btcproof.ts): `secret` keys the challenge HMAC and the address tags; claims hold
   // addressTag() only (never the address), so the ledger can't say which address got which key
   proof?: { secret: string; claims: { tag: string; at: number }[] };
+  // free chat (free.ts): the UTC day its token was last reset to the daily budget, so a restart doesn't reset it again
+  free?: { day?: string };
 }
 
 export const emptyLedger = (): LedgerData => ({ version: 1, nextCounter: 1, orders: [], proofs: [] });

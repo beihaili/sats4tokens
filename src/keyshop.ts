@@ -243,6 +243,51 @@ export class KeyShop {
   }
   private modelsCache?: { at: number; list: ModelPrice[] };
 
+  /**
+   * The free-chat token (free.ts): find or create `name` (pool user, no quota yet, only `models`), with its key.
+   * It is a limited token, so pool() counts what it holds as owed, like a sold key.
+   */
+  async freeToken(name: string, models: string[]): Promise<{ id: number; key: string }> {
+    let id = await this.findToken(name);
+    if (id === undefined) {
+      await this.api('POST', '/api/token/', {
+        name, remain_quota: 0, unlimited_quota: false, expired_time: -1, model_limits_enabled: true, model_limits: models.join(','),
+      });
+      id = await this.findToken(name);
+      if (id === undefined) throw new Error('new-api: free token created but not found');
+    }
+    const { key } = await this.api('POST', `/api/token/${id}/key`);
+    return { id, key: 'sk-' + String(key).replace(/^sk-/, '') };
+  }
+
+  /**
+   * A new day of free chat: the token holds exactly `budget` FIAT (yesterday's rest is not carried over), may call
+   * only `models`, and an exhausted one (status 4) is turned back on. A token the operator disabled (status 2) stays
+   * off: that is the kill switch. Same PUT rules as topUp (whole object back, status kept, then status_only).
+   */
+  async resetFreeToken(id: number, budget: number, models: string[]): Promise<{ status: number }> {
+    const { quotaPerUnit, price } = await this.status();
+    const t = await this.token(id);
+    if (!t) throw new Error('new-api: free token not found');
+    await this.api('PUT', '/api/token/', {
+      ...t, remain_quota: Math.round((budget / price) * quotaPerUnit), unlimited_quota: false,
+      model_limits_enabled: true, model_limits: models.join(','),
+    });
+    if (t.status === 4) await this.api('PUT', '/api/token/?status_only=true', { id, status: 1 });
+    this.poolCache = undefined;
+    const after = await this.token(id);
+    return { status: Number(after?.status ?? 0) };
+  }
+
+  /** A sold key's balance in FIAT (one token read, for the chat page after every reply); undefined if the token is gone. */
+  async balance(tokenId: number): Promise<{ used: number; remaining: number; exhausted: boolean } | undefined> {
+    const { quotaPerUnit, price } = await this.status();
+    const t = await this.token(tokenId);
+    if (!t) return undefined;
+    const money = (q: number) => (Number(q) / quotaPerUnit) * price;
+    return { used: money(t.used_quota), remaining: money(t.remain_quota), exhausted: t.status === 4 };
+  }
+
   /** What a sold key has spent: balance in FIAT + its latest calls (only fields safe to show the key holder). */
   async usage(o: Order): Promise<KeyUsage> {
     const id = o.apiKey!.tokenId;
