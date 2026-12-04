@@ -40,7 +40,8 @@ input, textarea, select { font: inherit; color: inherit; background: var(--bg); 
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-item:hover, .chat-item.on { background: var(--soft); }
 .chat-item .del { visibility: hidden; border: 0; background: none; color: var(--muted); padding: 4px 8px; }
-.chat-item:hover .del, .chat-item.on .del { visibility: visible; }
+.chat-item:hover .del, .chat-item:focus-within .del, .chat-item.on .del { visibility: visible; }
+@media (hover: none) { .chat-item .del { visibility: visible; } }
 .chats-day { margin: 12px 10px 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .wallet { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); display: grid; gap: 8px; }
 .wallet-row { display: flex; align-items: center; gap: 8px; }
@@ -149,8 +150,9 @@ input, textarea, select { font: inherit; color: inherit; background: var(--bg); 
 .compose-box, .attach-list, .compose-hint { max-width: 760px; margin-left: auto; margin-right: auto; }
 .compose-box { display: flex; align-items: flex-end; gap: 6px; border: 1px solid var(--line); border-radius: 18px; padding: 6px 6px 6px 8px; background: var(--bg);
   box-shadow: 0 2px 12px #0000000d; }
-.compose-box:focus-within { border-color: var(--muted); }
+.compose-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
 .compose-box textarea { flex: 1; border: 0; outline: 0; resize: none; max-height: 40vh; padding: 7px 4px; line-height: 1.45; background: none; }
+.compose-box textarea:focus-visible { outline: none; }
 .attach { cursor: pointer; }
 .send { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--fg); color: var(--bg); font-size: 18px; font-weight: 700; }
 .send.stop { font-size: 13px; }
@@ -205,3 +207,30 @@ a.btn { display: inline-block; text-align: center; text-decoration: none; }
   .msg.user .body { max-width: 92%; }
   .compose-hint { display: none; }
 }
+
+/* UX refinements: focus states, inline forget confirmation, system-prompt indicator, non-blocking undo toast */
+a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon.has-sys { position: relative; color: var(--accent); }
+.icon.has-sys::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.btn.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
+.btn.danger:hover { filter: brightness(.92); }
+.forget-confirm { margin-top: 4px; padding: 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent);
+  background: color-mix(in srgb, var(--bad) 7%, var(--bg)); display: grid; gap: 8px; }
+.forget-confirm p { margin: 0; }
+.forget-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.forget-actions .btn { flex: 1 1 auto; text-align: center; }
+.toast { position: fixed; z-index: 40; left: 50%; bottom: 84px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; max-width: min(460px, calc(100vw - 24px));
+  padding: 10px 14px; border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px;
+  box-shadow: 0 8px 28px #0004; }
+.toast-btn { border: 1px solid color-mix(in srgb, var(--bg) 35%, transparent); background: transparent; color: var(--accent);
+  padding: 4px 10px; border-radius: 8px; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.toast-btn:hover { background: color-mix(in srgb, var(--bg) 12%, transparent); }
+.key-row .small-btn { white-space: nowrap; padding: 8px 10px; }
+.side-foot { line-height: 1.5; }
+@media (prefers-color-scheme: dark) {
+  .btn.accent { color: #16171b; font-weight: 700; }
+  .amounts .primary { color: #16171b; font-weight: 700; }
+}
+

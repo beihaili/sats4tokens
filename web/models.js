@@ -1,3 +1,5 @@
+import { pickDefaultModel } from './setup.js?v=20261203';
+
 // Models & prices table (key shop): GET /api/models, grouped by vendor. Used by the buy page and the key page.
 // The buy page also gets a calculator: tick models, pick an amount, see how many tokens that key buys.
 // Prices come in the gateway's FIAT (from /api/shop), shown with its symbol.
@@ -16,8 +18,6 @@ const fmt = (x) => (x === undefined ? '—' : money(x, FIAT, x < 1 ? 3 : 2));
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 });
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
 
-// ticked on first load (when they exist): one of each kind, from strongest to cheapest
-const DEFAULT_PICKS = ['claude-opus-5-5', 'gpt-6-astra', 'deepseek-flash']; // same defaults as setup.js
 // upstream routes that only accept Claude Code clients (a plain SDK call gets 403); the list is in the UI only
 export const CLAUDE_CODE_ONLY = new Set(['claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8']);
 // a "typical chat call" for the calls column: 2K tokens in (question + context), 500 out (answer)
@@ -55,7 +55,8 @@ export async function renderModels(box, { calc, pick, data } = {}) {
   BONUS = shop.bonus ?? {};
   // the section's hint says "<span class="unit"></span> per 1M tokens"
   for (const u of section.querySelectorAll('.unit')) u.textContent = FIAT.toUpperCase();
-  const picked = pick?.picked ?? new Set(DEFAULT_PICKS.filter((n) => list.some((m) => m.model === n)));
+  const defaultIds = [pickDefaultModel('claude-code', list), pickDefaultModel('codex', list), pickDefaultModel('app', list)];
+  const picked = pick?.picked ?? new Set(defaultIds.filter((n) => list.some((m) => m.model === n)));
   const ticks = !!(calc || pick);
   let amount = Number(calc?.amounts?.[0] ?? 1);
 
@@ -144,6 +145,18 @@ export async function renderModels(box, { calc, pick, data } = {}) {
     bulk.append(pickShown, pickNone);
     tools.append(bulk);
   }
+  const emptyRow = el('p', { className: 'hint', hidden: true });
+  const clearEmpty = el('button', { type: 'button', className: 'link', textContent: 'Clear filter' });
+  clearEmpty.onclick = () => {
+    search.value = '';
+    onlyCC = false;
+    chipAll.classList.add('on');
+    chipCC.classList.remove('on');
+    apply();
+    search.focus();
+  };
+  emptyRow.append('No model matches. ', clearEmpty);
+
   const apply = () => {
     const q = search.value.trim().toLowerCase();
     const seen = new Map();
@@ -156,13 +169,14 @@ export async function renderModels(box, { calc, pick, data } = {}) {
     for (const r of rows) if (r.head) r.tr.hidden = !seen.get(r.vendor);
     const n = rows.filter((r) => !r.head && !r.tr.hidden).length;
     count.textContent = n === list.length ? `${list.length} models` : `${n} of ${list.length} models`;
+    emptyRow.hidden = n > 0;
   };
   search.oninput = apply;
   chipAll.onclick = () => { onlyCC = false; chipAll.classList.add('on'); chipCC.classList.remove('on'); apply(); };
   chipCC.onclick = () => { onlyCC = true; chipCC.classList.add('on'); chipAll.classList.remove('on'); apply(); };
 
   const wrap = el('div', { className: 'scroll' });
-  wrap.append(table);
+  wrap.append(table, emptyRow);
   apply();
   if (calc) {
     draw();

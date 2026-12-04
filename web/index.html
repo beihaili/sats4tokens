@@ -6,6 +6,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>Sats4Tokens — Claude Code on sats, ~60% below list price</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="Claude Opus, Fable and GPT for bitcoin, about 60% below list price. Pay with Lightning or Cashu ecash, get an API key that works in Claude Code. No signup, no KYC. From €1.">
   <!-- link previews (X, Telegram, Discord …): crawlers need absolute URLs, so a self-hosted copy points these at its own domain -->
   <meta property="og:type" content="website">
@@ -18,27 +19,28 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Sats4Tokens: pay from €1 in bitcoin, get a capped API key, use any model">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/style.css?v=tag-20261109">
+  <link rel="stylesheet" href="/style.css?v=20261203">
 </head>
 <body class="home">
   <main class="checkout">
     <header class="top">
       <a class="brand" href="/"><img src="/mark.svg" alt="" width="56" height="35"><span>Sats<i>4</i>Tokens</span></a>
-      <nav class="nav">
-        <a href="/">Chat free</a>
+      <nav class="nav" aria-label="Site navigation">
+        <a href="/">Chat</a>
+        <a href="/buy" aria-current="page">Buy key</a>
+        <a href="/claim">Free trial</a>
         <a href="/network">Network</a>
-        <a href="https://github.com/beihaili/sats4tokens/blob/main/docs/user-guide.md">Guide</a>
         <a href="https://github.com/beihaili/sats4tokens">GitHub</a>
       </nav>
     </header>
 
     <section class="hero">
       <h1>Claude Code on sats, <span id="off">~60%</span> below list price.</h1>
-      <p class="lede">Pay with Lightning or Cashu, get an API key for Claude, GPT, DeepSeek, Kimi and more. No signup, no email, no KYC.</p>
-      <!-- the price tag: filled from /api/compare (Claude Opus 5.5); the struck list price draws its line once on load.
+      <p class="lede">Pay with Lightning or Cashu, get an API key for Claude, GPT, DeepSeek and more. No signup, no email, no KYC.</p>
+      <!-- the price tag: filled from /api/compare; the struck list price draws its line once on load.
            Only the maker's list price here; other resellers appear in the comparison table further down. -->
       <div id="tag" class="pricetag" hidden>
-        <p class="pt-model"><b id="tag-model">Claude Opus 5.5</b>, per 1M output tokens</p>
+        <p class="pt-model"><b id="tag-model">Claude Opus</b>, per 1M output tokens</p>
         <div class="pt-row">
           <div class="pt was"><s id="tag-list"></s><span>Anthropic list</span></div>
           <div class="pt now"><b id="tag-ours"></b><span>Sats4Tokens</span></div>
@@ -58,13 +60,13 @@
       <div class="step-head">
         <p class="step-no">Step 1 of 4</p>
         <h2>Which models do you want?</h2>
-        <p class="lede">One key works with all <span class="nmodels">59</span> models, so you can't pick wrong. Tick what you plan to use and step 2 shows how far each amount goes.</p>
+        <p class="lede">One key works with all <span class="nmodels">available</span> models, so you can't pick wrong. Tick what you plan to use and step 2 shows how far each amount goes.</p>
       </div>
       <div class="step-body">
         <div id="picks" class="picks"><p class="hint">Loading models…</p></div>
         <p id="picks-note" class="hint"></p>
         <details class="allmodels">
-          <summary>All <span class="nmodels">59</span> models &amp; prices</summary>
+          <summary>All <span class="nmodels">available</span> models &amp; prices</summary>
           <section class="models">
             <p class="hint"><span class="unit"></span> per 1M tokens. Tick any model to add it to your picks.
               <span class="badge anthropic">Claude Code</span> = also speaks the Anthropic API. "fast ×2": service_tier fast/priority costs double.
@@ -102,8 +104,8 @@
         <p id="use-warn" class="warn" hidden></p>
         <p id="setup-hint" class="hint"></p>
         <textarea id="setup" rows="7" readonly spellcheck="false" aria-label="Setup preview"></textarea>
-        <div class="setup-row"><button id="setup-copy" type="button">Copy</button>
-          <span class="hint"><code>sk-your-key</code> becomes your key after payment. Base URL for anything else: <code>https://sats4tokens.bhbtc.xyz/v1</code></span></div>
+        <div class="setup-row"><button id="setup-copy" type="button" class="secondary">Copy preview</button>
+          <span class="hint">Preview only — <code>sk-your-key</code> is filled with your real key on the next page. Base URL for any OpenAI app: <code>https://sats4tokens.bhbtc.xyz/v1</code></span></div>
         <a class="next" href="#s4">Next: pay ↓</a>
       </div>
     </section>
@@ -156,7 +158,7 @@
     <button id="bar-btn" type="button" class="primary">Pay →</button>
   </div>
   <script type="module">
-    import { mountHome } from '/home.js?v=4';
+    import { mountHome } from '/home.js?v=20261203';
     const $ = (s) => document.querySelector(s);
     // funnel: which post brought this visitor (?ref=x, kept for this browser's later purchases), one beacon per load
     let ref = new URLSearchParams(location.search).get('ref') || '';

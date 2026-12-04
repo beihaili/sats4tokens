@@ -6,6 +6,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>Claude Code without a credit card — Sats4Tokens</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="Run Claude Code without a credit card. Pay from €1 in bitcoin (Lightning or Cashu) and get an API key in about 30 seconds. No signup, no email, no KYC.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sats4Tokens">
@@ -14,7 +15,7 @@
   <meta property="og:url" content="https://sats4tokens.bhbtc.xyz/claude-code-bitcoin">
   <link rel="canonical" href="https://sats4tokens.bhbtc.xyz/claude-code-bitcoin">
   <meta property="og:image" content="https://sats4tokens.bhbtc.xyz/og-card.png">
-  <link rel="stylesheet" href="/style.css?v=ux-20261108">
+  <link rel="stylesheet" href="/style.css?v=20261203">
   <style>
     .landing .demo { margin: 30px auto 0; max-width: 320px; }
     .landing .demo video { width: 100%; height: auto; display: block; border-radius: 18px; border: 1px solid var(--line); background: #111; }
@@ -26,7 +27,7 @@
     .landing .faq summary { cursor: pointer; font-weight: 600; font-size: 16px; }
     .landing .faq p { margin: 8px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
     .landing .trust { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 10px; }
-    .landing .trust li { color: #3d4049; font-size: 15px; }
+    .landing .trust li { color: var(--muted); font-size: 15px; line-height: 1.5; }
     .landing .trust b { color: var(--fg); }
     .landing .mini { margin-top: 44px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
     .landing .mini a { color: var(--fg); }
@@ -36,23 +37,25 @@
   <main class="checkout">
     <header class="top">
       <a class="brand" href="/"><img src="/mark.svg" alt="" width="56" height="35"><span>Sats<i>4</i>Tokens</span></a>
-      <nav class="nav">
-        <a href="/buy">All models</a>
-        <a href="https://github.com/beihaili/sats4tokens/blob/main/docs/user-guide.md">Guide</a>
+      <nav class="nav" aria-label="Site navigation">
+        <a href="/">Chat</a>
+        <a href="/buy">Buy key</a>
+        <a href="/claim">Free trial</a>
+        <a href="/network">Network</a>
         <a href="https://github.com/beihaili/sats4tokens">GitHub</a>
       </nav>
     </header>
 
     <section class="hero">
       <h1>Claude Code without a credit card.</h1>
-      <p class="lede">Pay from €1 in bitcoin — Lightning or Cashu — and get an API key for Claude, GPT, Gemini,
-        DeepSeek and Kimi in about 30 seconds. No signup, no email, no KYC.</p>
+      <p class="lede">Pay from €1 in bitcoin — Lightning or Cashu — and get an API key for Claude, GPT, DeepSeek
+        and more in about 30 seconds. No signup, no email, no KYC.</p>
     </section>
 
     <section class="buy">
       <h2>Buy a key</h2>
-      <p class="lede">About 60% below list price on the Claude models — and cheap workhorses like DeepSeek V4,
-        Kimi K3, GLM 5.3 and Qwen. One key for all of them, through one OpenAI-compatible endpoint
+      <p class="lede"><span id="cc-off">About 60%</span> below list price on Claude models — plus fast workhorses like DeepSeek
+        and GPT. One key works across all <span class="nmodels">available</span> models through one OpenAI-compatible endpoint
         (and the Anthropic API for Claude Code).</p>
       <label class="auto-row hint">Currency <select id="buy-currency" aria-label="Payment currency"><option value="eur">EUR €</option><option value="usd">USD $</option><option value="cny">CNY ¥</option></select></label>
       <div id="amounts" class="amounts"></div>
@@ -75,13 +78,15 @@
 
     <section class="quickstart">
       <h2>Run Claude Code on it</h2>
-      <p class="lede">After you pay, paste this in a terminal (swap in your own key):</p>
-      <textarea id="cc-cmd" rows="7" readonly spellcheck="false">export ANTHROPIC_BASE_URL=https://sats4tokens.bhbtc.xyz
+      <p class="lede">After you pay, paste this in a terminal (your key page fills in your real key):</p>
+      <textarea id="cc-cmd" rows="7" readonly spellcheck="false" aria-label="Claude Code setup preview">export ANTHROPIC_BASE_URL=https://sats4tokens.bhbtc.xyz
 export ANTHROPIC_AUTH_TOKEN=sk-your-key
-export ANTHROPIC_MODEL=claude-opus-5-5
+export ANTHROPIC_MODEL=claude-sonnet-5-5
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-5-5
 export CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 claude</textarea>
-      <button id="cc-copy" class="primary">Copy</button>
+      <button id="cc-copy" type="button" class="secondary">Copy preview</button>
       <p class="hint">Already use Claude Code? That is the whole setup. Any other OpenAI-compatible app uses
         <code>https://sats4tokens.bhbtc.xyz/v1</code> — <a href="https://github.com/beihaili/sats4tokens/blob/main/docs/user-guide.md">guide</a>.</p>
     </section>
@@ -95,10 +100,10 @@ claude</textarea>
     <section class="faq">
       <h2>Questions</h2>
       <details>
-        <summary>How is it 60% cheaper?</summary>
+        <summary>How is it cheaper than list price?</summary>
         <p>We buy capacity from several upstream providers and route each call to one that works, so we pay wholesale
-          instead of list price. The price comparison on the <a href="/buy">shop page</a> is updated with the model makers'
-          prices and ppq.ai's, with the date checked.</p>
+          instead of list price. The live price comparison on the <a href="/buy">shop page</a> lists the model makers'
+          prices alongside ours, with the date checked.</p>
       </details>
       <details>
         <summary>Do I need an account or an email?</summary>
@@ -118,9 +123,8 @@ claude</textarea>
       </details>
       <details>
         <summary>Which models can I use?</summary>
-        <p>All of them — the full list with live prices is on the <a href="/buy">shop page</a>. <code>claude-opus-5-5</code> is
-          the default for Claude Code (<code>claude-opus-4-8</code> costs less); <code>deepseek-flash</code> and <code>gemini-3.1-flash-lite</code> are the cheap
-          workhorses for scripts and agents.</p>
+        <p>All of them — the full list with live prices is on the <a href="/buy">shop page</a>. <code id="faq-cc-model">claude-sonnet-5-5</code> is
+          the current default for Claude Code, and <code id="faq-fast-model">deepseek-flash</code> is a low-cost workhorse for scripts and agents.</p>
       </details>
     </section>
 
@@ -129,18 +133,37 @@ claude</textarea>
       email is stored.</p>
   </main>
   <script type="module">
-    import { mountShop } from '/shop.js?v=4';
+    import { mountShop } from '/shop.js?v=20261203';
+    import { setupFor, pickDefaultModel, pickSmallClaude, copyWithFeedback } from '/setup.js?v=20261203';
     const $ = (s) => document.querySelector(s);
     const ref = new URLSearchParams(location.search).get('ref') || 'landing-cc';
-    fetch('/api/hit', { method: 'POST', body: JSON.stringify({ ref, first: !localStorage.getItem('s4t-seen') }), keepalive: true }).catch(() => {});
-    localStorage.setItem('s4t-seen', '1');
+    let first = true;
+    try {
+      first = !localStorage.getItem('s4t-seen');
+      localStorage.setItem('s4t-seen', '1');
+    } catch {}
+    fetch('/api/hit', { method: 'POST', body: JSON.stringify({ ref, first }), keepalive: true }).catch(() => {});
     mountShop({ select: $('#buy-currency'), buttons: $('#amounts'), message: $('#err'), ref });
-    $('#cc-copy').onclick = async (e) => {
-      const box = $('#cc-cmd');
-      try { await navigator.clipboard.writeText(box.value); } catch { box.select(); document.execCommand('copy'); }
-      e.target.textContent = 'Copied ✓';
-      setTimeout(() => (e.target.textContent = 'Copy'), 1600);
-    };
+
+    fetch('/api/models').then((r) => (r.ok ? r.json() : null)).then((d) => {
+      const list = Array.isArray(d) ? d : d?.models;
+      if (!list?.length) return;
+      document.querySelectorAll('.nmodels').forEach((n) => (n.textContent = list.length));
+      const cc = pickDefaultModel('claude-code', list);
+      const small = pickSmallClaude(list);
+      const fast = pickDefaultModel('code', list);
+      const s = setupFor('claude-code', { base: `${location.origin}/v1`, key: 'sk-your-key', model: cc, smallModel: small });
+      $('#cc-cmd').value = s.text;
+      $('#cc-cmd').rows = s.rows;
+      $('#faq-cc-model').textContent = cc;
+      $('#faq-fast-model').textContent = fast;
+    }).catch(() => {});
+
+    fetch('/api/compare').then((r) => (r.ok ? r.json() : null)).then((c) => {
+      if (c?.minOff) $('#cc-off').textContent = `${c.minOff}%+`;
+    }).catch(() => {});
+
+    $('#cc-copy').addEventListener('click', (e) => copyWithFeedback($('#cc-cmd'), e.currentTarget));
   </script>
 </body>
 </html>

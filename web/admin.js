@@ -1,51 +1,162 @@
-// Operator page: balance + orders from /admin, one-click withdraw. The key lives in the URL hash
-// (#key=…), which the browser never sends to the server, so it doesn't end up in access logs.
+// Operator page: balance + orders from /admin, inline-confirmed withdraw.
+// The key stays in the URL hash (#key=…) so it is not part of the static page URL request;
+// API calls currently pass it as ?key=… over HTTPS (matching server /admin handler).
+import { copyWithFeedback } from '/setup.js?v=20261203';
+
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let key = new URLSearchParams(location.hash.slice(1)).get('key') ?? '';
+let loading = false;
+let withdrawing = false;
+let hasLoaded = false;
+let lastUpdated = '';
 const q = () => `key=${encodeURIComponent(key)}`;
 
-async function load() {
-  if (!key) return ($('#login').hidden = false);
-  const r = await fetch(`/admin?${q()}`);
-  if (r.status === 403) {
-    key = ''; // stop polling with a wrong key
+function hideDashboard() {
+  hasLoaded = false;
+  $('#wallet').hidden = true;
+  $('#orders-card').hidden = true;
+  $('#stable-card').hidden = true;
+  $('#funnel-card').hidden = true;
+  $('#withdraw-confirm').hidden = true;
+}
+
+async function fetchWithTimeout(url, options = {}, ms = 12000) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  let timedOut = false;
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      if (controller) controller.abort();
+      reject(new Error(`Request timed out (${Math.round(ms / 1000)}s).`));
+    }, ms);
+  });
+  try {
+    const r = await Promise.race([
+      fetch(url, { ...options, signal: controller ? controller.signal : undefined }),
+      timeoutPromise,
+    ]);
+    const text = await Promise.race([r.text(), timeoutPromise]);
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch {}
+    return { ok: r.ok, status: r.status, json };
+  } catch (e) {
+    if (timedOut || (controller && controller.signal.aborted)) {
+      throw new Error(`Request timed out (${Math.round(ms / 1000)}s).`);
+    }
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function showLoadError(msg) {
+  $('#load-err').hidden = false;
+  $('#load-err-text').textContent = hasLoaded && lastUpdated
+    ? `${msg} Showing last update from ${lastUpdated}.`
+    : msg;
+}
+
+async function load({ manual = false } = {}) {
+  if (!key) {
+    hideDashboard();
+    $('#load-err').hidden = true;
     $('#login').hidden = false;
-    $('#key').placeholder = 'wrong key — ADMIN_KEY';
     return;
   }
-  const a = await r.json();
-  $('#login').hidden = true;
-  $('#wallet').hidden = false;
-  $('#mint').textContent = a.mint;
-  $('#balance').textContent = a.balance.toLocaleString();
-  $('#withdraw').disabled = a.balance === 0;
-  // key pool (FIAT): what the shop can still sell; it stops selling an amount when amount + reserve > available − pending
-  const f = (x) => `${x.toFixed(2)} ${esc(a.fiat.toUpperCase())}`;
-  $('#pool').hidden = !a.pool;
-  if (a.pool) {
-    const left = a.pool.available - a.pool.pending;
-    $('#pool').innerHTML = `Key pool: <b class="${left < a.pool.alert ? 'bad' : ''}">${f(left)}</b> left to sell
-      (pool user ${f(a.pool.quota)} − sold keys hold ${f(a.pool.owed)} − open orders ${f(a.pool.pending)}; reserve ${a.pool.reserve}, alert below ${a.pool.alert})`;
+  if (loading) return;
+  loading = true;
+  const goBtn = $('#go');
+  const retryBtn = $('#retry-load');
+  if (manual) {
+    goBtn.disabled = true;
+    goBtn.textContent = 'Checking…';
+    if (retryBtn) {
+      retryBtn.disabled = true;
+      retryBtn.textContent = 'Retrying…';
+    }
   }
-  const refunds = a.orders.filter((o) => o.topup?.needsRefund);
-  $('#refunds').hidden = refunds.length === 0;
-  $('#refunds').textContent = `Needs refund (top-up paid, key gone): ${refunds.map((o) => `${o.id} ${o.money} ${o.fiat.toUpperCase()} ${o.paid?.sats} sat`).join(' · ')}`;
-  // funnel: views → first visits → orders → paid, per UTC day and ref (which post they came from)
-  $('#funnel-card').hidden = !a.funnel?.length && !a.methods?.length;
-  const tot = (a.funnel ?? []).reduce((t, r) => ({ views: t.views + r.views, visitors: t.visitors + r.visitors, orders: t.orders + r.orders, paid: t.paid + r.paid, money: t.money + r.money }), { views: 0, visitors: 0, orders: 0, paid: 0, money: 0 });
-  $('#funnel').innerHTML = '<thead><tr><th class="name">Day</th><th class="name">Ref</th><th>Views</th><th>New</th><th>Orders</th><th>Paid</th><th>Money</th></tr></thead><tbody>' +
-    (a.funnel ?? []).map((r) => `<tr><td class="name">${r.day.slice(5)}</td><td class="name">${esc(r.ref)}</td><td>${r.views}</td><td>${r.visitors}</td><td>${r.orders}</td><td>${r.paid}</td><td>${r.money ? f(r.money) : ''}</td></tr>`).join('') +
-    `<tr class="vendor"><td class="name">14 days</td><td></td><td>${tot.views}</td><td>${tot.visitors}</td><td>${tot.orders}</td><td>${tot.paid}</td><td>${f(tot.money)}</td></tr></tbody>`;
-  $('#methods').innerHTML = '<thead><tr><th class="name">Method</th><th>Opened</th><th>Paid</th><th>Money</th></tr></thead><tbody>' +
-    (a.methods ?? []).map((r) => `<tr><td class="name">${icon(r.via)} ${esc(r.via)}</td><td>${r.via === 'cashu' ? '–' : r.picked}</td><td>${r.paid}</td><td>${r.money ? f(r.money) : ''}</td></tr>`).join('') + '</tbody>';
-  renderStable(a);
-  const time = (t) => new Date(t).toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  $('#orders').innerHTML = a.orders.slice().reverse().slice(0, 30).map((o) => `<tr>
-    <td class="muted">${time(o.createdAt)}</td><td>${o.kind === 'keytopup' ? '🔋 ' : o.kind === 'key' ? '🔑 ' : ''}${esc(o.money)} ${esc(o.fiat.toUpperCase())}</td>
-    <td>${!o.paid ? `<span class="muted">${o.sats} sat${(o.stable?.quotes ?? []).map((q) => ` · ${esc(q.amount)} ${esc(q.rail)}`).join('')}</span>`
-      : o.paid.amount ? `${esc(o.paid.amount)} ${esc(o.paid.token)} 💵 <span class="muted">${esc(o.paid.via)}</span>` : `${o.paid.sats} sat ${icon(o.paid.via)}`}</td>
-    <td class="${o.state === 'PAID' ? 'ok' : 'muted'}">${esc(o.state)}${o.paid && !o.notify.done && !o.stable?.hold ? ' · notify…' : ''}${o.bitcoin?.review ? ' · <span class="bad">BTC review: ' + esc(o.bitcoin.review) + '</span>' : ''}${o.topup?.needsRefund ? ' · needs refund' : ''}${o.stable?.hold ? ' · <span class="bad">held</span>' : ''}${o.stable?.ratio ? ` · short, ${Math.round(o.stable.ratio * 100)}% credit` : ''}${o.stable?.overpaid ? ` · <span class="bad">overpaid ${esc(o.stable.overpaid)}</span>` : ''}${o.stable?.payments?.length && o.state === 'PENDING' ? ' · part-paid' : ''}</td></tr>`).join('');
+  try {
+    const r = await fetchWithTimeout(`/admin?${q()}`, { cache: 'no-store' }, 12000);
+    if (r.status === 403) {
+      key = ''; // stop polling with a wrong key
+      hideDashboard();
+      $('#load-err').hidden = true;
+      $('#login').hidden = false;
+      $('#login-err').hidden = false;
+      $('#login-err').textContent = 'Invalid ADMIN_KEY. Check and try again.';
+      $('#key').focus();
+      $('#key').select();
+      return;
+    }
+    if (!r.ok || !r.json || typeof r.json !== 'object') {
+      const msg = r.json?.error || `Could not load operator status (HTTP ${r.status}).`;
+      if (!hasLoaded && !$('#login').hidden) {
+        $('#login-err').hidden = false;
+        $('#login-err').textContent = msg;
+      } else {
+        showLoadError(msg);
+      }
+      return;
+    }
+    const a = r.json;
+    hasLoaded = true;
+    lastUpdated = new Date().toLocaleTimeString();
+    $('#login').hidden = true;
+    $('#login-err').hidden = true;
+    $('#load-err').hidden = true;
+    $('#wallet').hidden = false;
+    $('#orders-card').hidden = false;
+    $('#mint').textContent = a.mint;
+    $('#balance').textContent = a.balance.toLocaleString();
+    $('#withdraw').disabled = withdrawing || a.balance <= 0;
+    if (a.balance <= 0 && !withdrawing) $('#withdraw-confirm').hidden = true;
+    // key pool (FIAT): what the shop can still sell; it stops selling an amount when amount + reserve > available − pending
+    const f = (x) => `${x.toFixed(2)} ${esc(a.fiat.toUpperCase())}`;
+    $('#pool').hidden = !a.pool;
+    if (a.pool) {
+      const left = a.pool.available - a.pool.pending;
+      $('#pool').innerHTML = `Key pool: <b class="${left < a.pool.alert ? 'bad' : ''}">${f(left)}</b> left to sell
+        (pool user ${f(a.pool.quota)} − sold keys hold ${f(a.pool.owed)} − open orders ${f(a.pool.pending)}; reserve ${a.pool.reserve}, alert below ${a.pool.alert})`;
+    }
+    const refunds = a.orders.filter((o) => o.topup?.needsRefund);
+    $('#refunds').hidden = refunds.length === 0;
+    $('#refunds').textContent = `Needs refund (top-up paid, key gone): ${refunds.map((o) => `${o.id} ${o.money} ${o.fiat.toUpperCase()} ${o.paid?.sats} sat`).join(' · ')}`;
+    // funnel: views → first visits → orders → paid, per UTC day and ref (which post they came from)
+    $('#funnel-card').hidden = !a.funnel?.length && !a.methods?.length;
+    const tot = (a.funnel ?? []).reduce((t, r) => ({ views: t.views + r.views, visitors: t.visitors + r.visitors, orders: t.orders + r.orders, paid: t.paid + r.paid, money: t.money + r.money }), { views: 0, visitors: 0, orders: 0, paid: 0, money: 0 });
+    $('#funnel').innerHTML = '<thead><tr><th class="name">Day</th><th class="name">Ref</th><th>Views</th><th>New</th><th>Orders</th><th>Paid</th><th>Money</th></tr></thead><tbody>' +
+      (a.funnel ?? []).map((r) => `<tr><td class="name">${r.day.slice(5)}</td><td class="name">${esc(r.ref)}</td><td>${r.views}</td><td>${r.visitors}</td><td>${r.orders}</td><td>${r.paid}</td><td>${r.money ? f(r.money) : ''}</td></tr>`).join('') +
+      `<tr class="vendor"><td class="name">14 days</td><td></td><td>${tot.views}</td><td>${tot.visitors}</td><td>${tot.orders}</td><td>${tot.paid}</td><td>${f(tot.money)}</td></tr></tbody>`;
+    $('#methods').innerHTML = '<thead><tr><th class="name">Method</th><th>Opened</th><th>Paid</th><th>Money</th></tr></thead><tbody>' +
+      (a.methods ?? []).map((r) => `<tr><td class="name">${icon(r.via)} ${esc(r.via)}</td><td>${r.via === 'cashu' ? '–' : r.picked}</td><td>${r.paid}</td><td>${r.money ? f(r.money) : ''}</td></tr>`).join('') + '</tbody>';
+    renderStable(a);
+    const time = (t) => new Date(t).toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    $('#orders').innerHTML = a.orders.slice().reverse().slice(0, 30).map((o) => `<tr>
+      <td class="muted">${time(o.createdAt)}</td><td>${o.kind === 'keytopup' ? '🔋 ' : o.kind === 'key' ? '🔑 ' : ''}${esc(o.money)} ${esc(o.fiat.toUpperCase())}</td>
+      <td>${!o.paid ? `<span class="muted">${o.sats} sat${(o.stable?.quotes ?? []).map((q) => ` · ${esc(q.amount)} ${esc(q.rail)}`).join('')}</span>`
+        : o.paid.amount ? `${esc(o.paid.amount)} ${esc(o.paid.token)} 💵 <span class="muted">${esc(o.paid.via)}</span>` : `${o.paid.sats} sat ${icon(o.paid.via)}`}</td>
+      <td class="${o.state === 'PAID' ? 'ok' : 'muted'}">${esc(o.state)}${o.paid && !o.notify.done && !o.stable?.hold ? ' · notify…' : ''}${o.bitcoin?.review ? ' · <span class="bad">BTC review: ' + esc(o.bitcoin.review) + '</span>' : ''}${o.topup?.needsRefund ? ' · needs refund' : ''}${o.stable?.hold ? ' · <span class="bad">held</span>' : ''}${o.stable?.ratio ? ` · short, ${Math.round(o.stable.ratio * 100)}% credit` : ''}${o.stable?.overpaid ? ` · <span class="bad">overpaid ${esc(o.stable.overpaid)}</span>` : ''}${o.stable?.payments?.length && o.state === 'PENDING' ? ' · part-paid' : ''}</td></tr>`).join('');
+  } catch (e) {
+    const msg = e?.message || 'Network error while loading operator status.';
+    if (!hasLoaded && !$('#login').hidden) {
+      $('#login-err').hidden = false;
+      $('#login-err').textContent = msg;
+    } else {
+      showLoadError(msg);
+    }
+  } finally {
+    loading = false;
+    if (manual) {
+      goBtn.disabled = false;
+      goBtn.textContent = 'Open';
+      if (retryBtn) {
+        retryBtn.disabled = false;
+        retryBtn.textContent = 'Retry';
+      }
+    }
+  }
 }
 
 const icon = (via) => (via === 'cashu' ? '🥜' : via === 'lightning' ? '⚡' : '💵');
@@ -82,21 +193,66 @@ function renderStable(a) {
   $('#stable-list').innerHTML = items.map((x) => `<li>${x}</li>`).join('');
 }
 
-$('#go').addEventListener('click', () => {
-  key = $('#key').value.trim();
+function submitLogin() {
+  const val = $('#key').value.trim();
+  if (!val) {
+    $('#login-err').hidden = false;
+    $('#login-err').textContent = 'Enter ADMIN_KEY to open the operator view.';
+    $('#key').focus();
+    return;
+  }
+  $('#login-err').hidden = true;
+  key = val;
   location.hash = 'key=' + encodeURIComponent(key);
-  load();
+  void load({ manual: true });
+}
+
+$('#go').addEventListener('click', submitLogin);
+$('#retry-load').addEventListener('click', () => void load({ manual: true }));
+$('#change-key').addEventListener('click', () => {
+  key = '';
+  location.hash = '';
+  hideDashboard();
+  $('#load-err').hidden = true;
+  $('#login').hidden = false;
+  $('#login-err').hidden = true;
+  $('#key').focus();
+});
+$('#key').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    submitLogin();
+  }
 });
 
-$('#withdraw').addEventListener('click', async () => {
+$('#withdraw').addEventListener('click', () => {
+  if (withdrawing || $('#withdraw').disabled) return;
+  $('#err').hidden = true;
+  $('#withdraw-sats').textContent = $('#balance').textContent;
+  $('#withdraw-confirm').hidden = false;
+});
+
+$('#withdraw-no').addEventListener('click', () => {
+  if (withdrawing) return;
+  $('#withdraw-confirm').hidden = true;
+});
+
+$('#withdraw-yes').addEventListener('click', async () => {
+  if (withdrawing) return;
+  withdrawing = true;
+  const yes = $('#withdraw-yes');
+  const no = $('#withdraw-no');
   const btn = $('#withdraw');
-  if (!confirm(`Withdraw ${$('#balance').textContent} sat as one ecash token?`)) return;
+  yes.disabled = true;
+  no.disabled = true;
+  yes.textContent = 'Withdrawing…';
   btn.disabled = true;
   $('#err').hidden = true;
   try {
-    const r = await fetch(`/admin/withdraw?${q()}`, { method: 'POST' });
-    const w = await r.json();
-    if (!r.ok) throw new Error(w.error);
+    const r = await fetchWithTimeout(`/admin/withdraw?${q()}`, { method: 'POST' }, 30000);
+    const w = r.json;
+    if (!r.ok || !w) throw new Error(w?.error || `HTTP ${r.status}`);
+    $('#withdraw-confirm').hidden = true;
     $('#out').hidden = false;
     $('#out-sats').textContent = w.sats.toLocaleString();
     // the gateway only returns the token when WITHDRAW_TOKEN_OVER_HTTP=1; otherwise it's in the file only
@@ -106,22 +262,23 @@ $('#withdraw').addEventListener('click', async () => {
     $('#out-file').textContent = w.token ? `Also saved on the gateway: ${w.file}` : `Saved on the gateway host: ${w.file} (copy it from there)`;
   } catch (e) {
     $('#err').hidden = false;
-    $('#err').textContent = e.message;
+    $('#err').textContent = e?.message || 'Withdrawal failed.';
+  } finally {
+    withdrawing = false;
+    yes.disabled = false;
+    no.disabled = false;
+    yes.textContent = 'Confirm withdraw';
   }
-  load();
+  void load();
 });
 
-// navigator.clipboard only exists on https/localhost and may still be denied; fall back to execCommand.
-$('#copy').addEventListener('click', async () => {
-  const box = $('#token');
-  try {
-    await navigator.clipboard.writeText(box.value);
-  } catch {
-    box.select();
-    document.execCommand('copy');
-  }
-  $('#copy').textContent = 'Copied ✓';
+$('#copy').addEventListener('click', (e) => copyWithFeedback($('#token'), e.currentTarget));
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && key) void load();
 });
 
-load();
-setInterval(load, 3000);
+void load();
+setInterval(() => {
+  if (!document.hidden && key) void load();
+}, 3000);

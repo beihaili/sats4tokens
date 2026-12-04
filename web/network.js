@@ -70,12 +70,13 @@ function draw() {
   svg.flights = el('g', {}, svg); // packets fly above everything
   const R = roles(net.routes);
 
-  // one angular slot per channel, a gap between providers; providers sit at the middle of their slots
+  // one angular slot per channel, a gap between providers; providers sit near the middle of their slots,
+  // with a minimum angular spacing so adjacent provider hubs never overlap on tight single-channel tails.
   const GAP = 1.2;
   const slots = net.providers.reduce((s, p) => s + p.nodes.length, 0) + GAP * (net.providers.length - 1);
   const step = (A_LEFT - A_RIGHT) / Math.max(slots - 1, 1);
   let a = A_LEFT;
-  for (const p of net.providers) {
+  const layout = net.providers.map((p) => {
     const first = a;
     const placed = p.nodes.map((n, i) => {
       const pos = polar(a, R_NODE[i % 2]);
@@ -84,6 +85,20 @@ function draw() {
     });
     const mid = (first + a + step) / 2;
     a -= GAP * step;
+    return { p, placed, mid };
+  });
+  if (layout.length > 1) {
+    const minGap = Math.min(11.8, (A_LEFT - A_RIGHT) / (layout.length - 1));
+    layout[0].mid = Math.min(A_LEFT, layout[0].mid);
+    for (let i = 1; i < layout.length; i++) {
+      if (layout[i].mid > layout[i - 1].mid - minGap) layout[i].mid = layout[i - 1].mid - minGap;
+    }
+    layout[layout.length - 1].mid = Math.max(A_RIGHT, layout[layout.length - 1].mid);
+    for (let i = layout.length - 2; i >= 0; i--) {
+      if (layout[i].mid < layout[i + 1].mid + minGap) layout[i].mid = layout[i + 1].mid + minGap;
+    }
+  }
+  for (const { p, placed, mid } of layout) {
     const ppos = polar(mid, R_PROV);
     edges.set(`hub>${p.name}`, el('line', { class: 'edge trunk', x1: HUB.x, y1: HUB.y, x2: ppos.x, y2: ppos.y }, gEdges));
 
@@ -294,11 +309,41 @@ function renderStats() {
       : tile(crossFailover(), 'models with a fallback at another provider'));
 }
 
+function selectModel(model) {
+  selected = model && net?.routes?.[model] ? model : '';
+  const sel = $('#model');
+  if (sel) sel.value = selected;
+  highlight();
+  if (selected && $('#preview').checked) previewOnce();
+}
+
+function quickModels() {
+  const all = Object.keys(net.routes);
+  const picks = [];
+  const want = [/^claude-opus/i, /^claude-fable/i, /^gpt-6/i, /^deepseek/i, /^gemini/i, /^claude-haiku/i];
+  for (const re of want) {
+    const hit = all.find((m) => re.test(m) && !picks.includes(m));
+    if (hit) picks.push(hit);
+  }
+  for (const m of all) {
+    if (picks.length >= 6) break;
+    if (!picks.includes(m)) picks.push(m);
+  }
+  return picks;
+}
+
 function renderRoute() {
   const box = $('#route');
+  const reset = $('#route-reset');
+  if (reset) reset.hidden = !selected;
   if (!selected) {
     $('#route-title').textContent = 'Where a request goes';
-    box.innerHTML = '<p class="hint">Pick a model above to see its route: the primary upstream, and where Sats4Tokens retries if it fails. Hover or tap a node for details.</p>';
+    const pills = quickModels()
+      .map((m) => `<button type="button" data-model="${esc(m)}">${esc(m)}</button>`)
+      .join('');
+    box.innerHTML =
+      '<p class="hint">Pick a model below (or click one from Latest real requests) to see its primary upstream and failover chain. Hover or tap any node for details.</p>' +
+      (pills ? `<div class="quick-models" aria-label="Inspect a model route">${pills}</div>` : '');
     return;
   }
   $('#route-title').textContent = selected;
@@ -326,7 +371,12 @@ function renderRecent() {
   if (!net.recent.length) return void (ul.innerHTML = '<li class="muted">No calls yet — buy a key and make one, it shows up here within seconds.</li>');
   ul.innerHTML = net.recent
     .slice(0, 12)
-    .map((c) => `<li><span class="muted">${ago(c.time)}</span> <code>${esc(c.model)}</code> → <b>${esc(c.node ?? 'unlisted')}</b></li>`)
+    .map((c) => {
+      const m = net.routes[c.model]
+        ? `<button type="button" class="model-pick" data-model="${esc(c.model)}" title="Inspect ${esc(c.model)} route"><code>${esc(c.model)}</code></button>`
+        : `<code>${esc(c.model)}</code>`;
+      return `<li><span class="muted">${ago(c.time)}</span> ${m} → <b>${esc(c.node ?? 'unlisted')}</b></li>`;
+    })
     .join('');
 }
 
@@ -395,10 +445,18 @@ async function poll() {
   setTimeout(poll, document.hidden ? POLL_MS * 3 : POLL_MS);
 }
 
-$('#model').addEventListener('change', (e) => {
-  selected = e.target.value;
-  highlight();
-  if (selected && $('#preview').checked) previewOnce();
+$('#model').addEventListener('change', (e) => selectModel(e.target.value));
+$('#route-reset')?.addEventListener('click', () => selectModel(''));
+$('#route').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-model]');
+  if (b) selectModel(b.dataset.model);
+});
+$('#recent').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-model]');
+  if (b) {
+    selectModel(b.dataset.model);
+    $('#graph')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+  }
 });
 $('#graph').addEventListener('click', () => tip()); // tap outside a node closes its tooltip
 if (reduceMotion) $('#preview').checked = false;

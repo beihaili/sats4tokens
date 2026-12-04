@@ -1,14 +1,19 @@
 // Checkout page: polls /api/order/:id, shows the lightning invoice, takes a pasted cashu token, or shows the address and
 // exact amount for a USDT/USDC transfer on the network the buyer picks.
-import { renderModels, money } from '/models.js?v=11';
-import { mountShop } from '/shop.js?v=4';
-import { USES, setupFor, loadPlan, copyText } from '/setup.js?v=2';
+import { loadModels, renderModels, money } from '/models.js?v=20261203';
+import { mountShop } from '/shop.js?v=20261203';
+import { USES, setupFor, loadPlan, copyWithFeedback, pickDefaultModel, pickSmallClaude } from '/setup.js?v=20261203';
 const id = location.pathname.split('/').pop();
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let shownInvoice = '';
 let payError = '';
 let redirectTimer = 0;
+let liveApiKey = '';
+let lastOrder = null;
+let pollTimer = 0;
+let modelsList = [];
+let redrawSetup = null;
 
 function render(o) {
   renderSupport(o);
@@ -51,11 +56,18 @@ function render(o) {
       ? paidText(o)
       : `${paidText(o)} Creating your key…${o.keyError ? ' (retrying: ' + o.keyError + ')' : ''}`;
     if (o.apiKey && $('#key').hidden) {
+      liveApiKey = o.apiKey.key;
       $('#key').hidden = false;
       startUsage();
       showSetup(o.apiKey);
       $('#prices').hidden = false;
-      renderModels($('#models'));
+      loadModels().then((data) => {
+        if (data?.list) {
+          modelsList = data.list;
+          redrawSetup?.();
+        }
+        renderModels($('#models'), { data });
+      });
       $('#env').value = `OPENAI_BASE_URL=${o.apiKey.baseUrl}\nOPENAI_API_KEY=${o.apiKey.key}`;
       showTopup(o.apiKey.key);
       // /chat reads the key from localStorage (same origin), so it never travels in a URL
@@ -116,17 +128,48 @@ function render(o) {
   $('#err').hidden = !err;
   $('#err').textContent = err ?? '';
   renderStable(o);
+  updateCountdown(o);
+}
+
+function updateCountdown(o) {
+  if (!o || o.state === 'PAID' || o.state === 'EXPIRED') return;
   const left = Math.max(0, Math.round((o.expiresAt - Date.now()) / 1000));
   $('#countdown').textContent = o.state === 'SETTLING' ? '(settling with the mint…)' : `(${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left)`;
 }
 
+function nextPollDelay(o) {
+  if (!o) return 2000;
+  if (o.state === 'EXPIRED' && !o.bitcoin?.received) return 0; // terminal
+  if (o.state === 'PAID') {
+    const waitingKey = o.kind === 'key' && !o.apiKey;
+    const waitingTopup = (o.kind === 'keytopup' && !o.topup?.applied && !o.topup?.needsRefund)
+      || (o.topups ?? []).some((t) => !t.applied && !t.needsRefund);
+    if (waitingKey || waitingTopup) return 1500;
+    return o.kind === 'key' ? 15_000 : 0;
+  }
+  return 1500;
+}
+
+function schedulePoll(ms) {
+  clearTimeout(pollTimer);
+  pollTimer = 0;
+  if (!ms || document.hidden) return;
+  pollTimer = setTimeout(poll, ms);
+}
+
 async function poll() {
+  clearTimeout(pollTimer);
+  pollTimer = 0;
   try {
-    const r = await fetch(`/api/order/${id}`);
-    if (!r.ok) throw new Error((await r.json()).error);
-    render(await r.json());
+    const r = await fetch(`/api/order/${id}`, { cache: 'no-store' });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    render(j);
+    lastOrder = j;
+    schedulePoll(nextPollDelay(j));
   } catch (e) {
-    $('#order').innerHTML = `<p class="bad">${esc(e.message)}</p>`;
+    if (!lastOrder) $('#order').innerHTML = `<p class="bad">${esc(e.message)}</p>`;
+    schedulePoll(4000);
   }
 }
 
@@ -153,7 +196,11 @@ let invoiceAsked = false;
 let tabShown = false;
 function showTab(tab) {
   tabShown = true;
-  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === tab));
+  document.querySelectorAll('.tabs button').forEach((x) => {
+    const active = x.dataset.tab === tab;
+    x.classList.toggle('on', active);
+    x.setAttribute('aria-pressed', String(active));
+  });
   $('#tab-bitcoin').hidden = tab !== 'bitcoin';
   if (tab === 'bitcoin') void requestAddress();
   $('#tab-ln').hidden = tab !== 'ln';
@@ -166,37 +213,27 @@ function showTab(tab) {
   }
 }
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
-// navigator.clipboard only exists on https/localhost (and may be denied); the demo runs on plain http,
-// so fall back to execCommand.
-async function copyBox(box) {
-  try {
-    await navigator.clipboard.writeText(box.value);
-  } catch {
-    box.select();
-    document.execCommand('copy');
-  }
-}
-$('#btc-copy-address').addEventListener('click', () => copyBox($('#btc-address')));
-$('#btc-copy-amount').addEventListener('click', () => copyBox($('#btc-amount')));
-$('#copyenv').addEventListener('click', () => copyBox($('#env')));
-$('#copysetup').addEventListener('click', async (e) => {
-  await copyText($('#setup'));
-  e.target.textContent = 'Copied ✓';
-  setTimeout(() => (e.target.textContent = 'Copy setup'), 1600);
-});
+$('#btc-copy-address').addEventListener('click', (e) => void copyWithFeedback($('#btc-address'), e.currentTarget));
+$('#btc-copy-amount').addEventListener('click', (e) => void copyWithFeedback($('#btc-amount'), e.currentTarget));
+$('#copykey').addEventListener('click', (e) => void copyWithFeedback(liveApiKey, e.currentTarget));
+$('#copyenv').addEventListener('click', (e) => void copyWithFeedback($('#env'), e.currentTarget));
+$('#copysetup').addEventListener('click', (e) => void copyWithFeedback($('#setup'), e.currentTarget));
 
 /** The key's setup snippets, one tab per client; opens on the client picked on the homepage (if this browser bought it). */
 function showSetup(apiKey) {
   const plan = loadPlan();
   let use = USES.some((u) => u.id === plan.use) ? plan.use : 'claude-code';
   const draw = () => {
-    // the homepage's model only for the client it was chosen for; other tabs use their defaults
-    const s = setupFor(use, { base: apiKey.baseUrl, key: apiKey.key, model: use === plan.use ? plan.model : undefined });
+    const names = new Set(modelsList.map((m) => m.model));
+    const plannedModel = use === plan.use && plan.model && (!names.size || names.has(plan.model)) ? plan.model : undefined;
+    const model = plannedModel ?? pickDefaultModel(use, modelsList);
+    const s = setupFor(use, { base: apiKey.baseUrl, key: apiKey.key, model, smallModel: pickSmallClaude(modelsList) });
     $('#setup-hint').textContent = s.hint;
     $('#setup').value = s.text;
     $('#setup').rows = s.rows;
     for (const b of $('#setup-tabs').children) b.classList.toggle('on', b.dataset.use === use);
   };
+  redrawSetup = draw;
   $('#setup-tabs').replaceChildren(...USES.map((u) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', textContent: u.name, title: u.sub });
     b.dataset.use = u.id;
@@ -205,13 +242,8 @@ function showSetup(apiKey) {
   }));
   draw();
 }
-$('#copy-addr').addEventListener('click', () => copyBox($('#stable-addr')));
-$('#copy-amount').addEventListener('click', () => {
-  // the amount is shown big, not in a box: copy it through a throwaway one
-  const box = Object.assign(document.createElement('textarea'), { value: $('#stable-amount').dataset.value });
-  document.body.append(box);
-  copyBox(box).finally(() => box.remove());
-});
+$('#copy-addr').addEventListener('click', (e) => void copyWithFeedback($('#stable-addr'), e.currentTarget));
+$('#copy-amount').addEventListener('click', (e) => void copyWithFeedback($('#stable-amount').dataset.value || '', e.currentTarget));
 
 // The operator's help channel (SUPPORT_URL on the gateway), worded for where the buyer is. Every "contact us" on this
 // page points here.
@@ -298,33 +330,39 @@ async function pickRail(rail) {
 const cash = (x, fiat) => money(x, fiat, 6); // €0.997648, €0.002352, €0 — small calls stay visible
 let usageTimer;
 async function loadUsage() {
-  const r = await fetch(`/api/order/${id}/usage`);
-  const u = await r.json();
-  if (!r.ok) {
-    $('#balance').textContent = `(${u.error})`;
-    return;
+  try {
+    const r = await fetch(`/api/order/${id}/usage`, { cache: 'no-store' });
+    const u = await r.json();
+    if (!r.ok) {
+      $('#balance').textContent = `(${u.error || 'HTTP ' + r.status})`;
+      return false;
+    }
+    $('#balance').textContent = `${cash(u.remaining, u.fiat)} left · ${cash(u.used, u.fiat)} used · ${u.totalCalls} call${u.totalCalls === 1 ? '' : 's'}`;
+    // a spent key answers 403 "quota exhausted": point at the top-up buttons before that happens
+    const low = u.remaining <= 0.1 * (u.used + u.remaining);
+    $('#low').hidden = !low;
+    if (low) $('#low').innerHTML = `${u.remaining > 0 ? 'Running low.' : 'This key is used up.'} <a href="#topup">Top it up ↓</a>`;
+    $('#nocalls').hidden = u.calls.length > 0;
+    $('#calls').hidden = u.calls.length === 0;
+    $('#calls tbody').replaceChildren(
+      ...u.calls.map((c) => {
+        const tr = document.createElement('tr');
+        const cells = [new Date(c.time * 1000).toLocaleTimeString(), c.model, `${c.promptTokens} / ${c.completionTokens}`, cash(c.cost, u.fiat)];
+        for (const v of cells) tr.append(Object.assign(document.createElement('td'), { textContent: v }));
+        return tr;
+      }),
+    );
+    return true;
+  } catch {
+    return false;
   }
-  $('#balance').textContent = `${cash(u.remaining, u.fiat)} left · ${cash(u.used, u.fiat)} used · ${u.totalCalls} call${u.totalCalls === 1 ? '' : 's'}`;
-  // a spent key answers 403 "quota exhausted": point at the top-up buttons before that happens
-  const low = u.remaining <= 0.1 * (u.used + u.remaining);
-  $('#low').hidden = !low;
-  if (low) $('#low').innerHTML = `${u.remaining > 0 ? 'Running low.' : 'This key is used up.'} <a href="#topup">Top it up ↓</a>`;
-  $('#nocalls').hidden = u.calls.length > 0;
-  $('#calls').hidden = u.calls.length === 0;
-  $('#calls tbody').replaceChildren(
-    ...u.calls.map((c) => {
-      const tr = document.createElement('tr');
-      const cells = [new Date(c.time * 1000).toLocaleTimeString(), c.model, `${c.promptTokens} / ${c.completionTokens}`, cash(c.cost, u.fiat)];
-      for (const v of cells) tr.append(Object.assign(document.createElement('td'), { textContent: v }));
-      return tr;
-    }),
-  );
 }
 // Top-up buttons under the usage: a new order for this key (its page shows only the key's last 4 characters, so the
 // link can go to someone else to pay). Amounts come from /api/shop, which leaves out what the pool can't sell now.
 function showTopup(key) {
-  mountShop({ select: $('#topup-currency'), buttons: $('#topup-amounts'), message: $('#topup-msg'),
-    key, ref: localStorage.getItem('s4t-ref') || '' });
+  let ref = '';
+  try { ref = localStorage.getItem('s4t-ref') || ''; } catch {}
+  mountShop({ select: $('#topup-currency'), buttons: $('#topup-amounts'), message: $('#topup-msg'), key, ref });
 }
 // Auto top-up (NWC): the form saves to /api/autotopup with the key as authorization; the order poll brings its state
 // (never the connection string). Settings are copied into the form once; the textarea stays empty after saving.
@@ -346,29 +384,46 @@ async function setupAuto(key, a, fiat) {
     nwc: $('#auto-nwc').value.trim() || undefined,
     money: $('#auto-money').value, below: Number($('#auto-below').value), perDay: Number($('#auto-perday').value),
   });
-  $('#auto-off').onclick = () => saveAuto({ off: true });
+  $('#auto-off').onclick = () => {
+    $('#auto-off-confirm').hidden = !$('#auto-off-confirm').hidden;
+    if (!$('#auto-off-confirm').hidden) $('#auto-off-cancel').focus();
+  };
+  $('#auto-off-cancel').onclick = () => { $('#auto-off-confirm').hidden = true; };
+  $('#auto-off-exec').onclick = () => saveAuto({ off: true });
 }
 async function saveAuto(body) {
   const msg = $('#auto-msg');
   msg.hidden = true;
+  msg.className = 'bad';
   $('#auto-save').disabled = true;
+  $('#auto-off-exec').disabled = true;
+  const prevLabel = $('#auto-save').textContent;
+  if (!body.off) $('#auto-save').textContent = 'Saving…';
   try {
     const r = await fetch('/api/autotopup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: autoKey, ...body }) });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error);
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
     $('#auto-nwc').value = '';
+    $('#auto-off-confirm').hidden = true;
     autoFilled = false;
     renderAuto(j.auto);
+    msg.className = 'copy-feedback-ok';
+    msg.textContent = body.off ? 'Auto top-up turned off and wallet connection removed.' : 'Settings saved ✓';
+    msg.hidden = false;
   } catch (e) {
+    $('#auto-save').textContent = prevLabel;
+    msg.className = 'bad';
     msg.hidden = false;
     msg.textContent = e.message;
   } finally {
     $('#auto-save').disabled = false;
+    $('#auto-off-exec').disabled = false;
   }
 }
 function renderAuto(a) {
   if (!autoKey) return;
   $('#auto-off').hidden = !a;
+  if (!a) $('#auto-off-confirm').hidden = true;
   $('#auto-save').textContent = a ? (a.paused ? 'Save and resume' : 'Save settings') : 'Turn on auto top-up';
   $('#auto-nwc').placeholder = a ? `Connected: wallet ${a.wallet} via ${a.relay}. Paste a new connection to replace it.` : 'nostr+walletconnect://…';
   if (a && !autoFilled) {
@@ -404,18 +459,24 @@ function renderTopups(list) {
 function startUsage() {
   if (usageTimer) return;
   loadUsage();
-  usageTimer = setInterval(loadUsage, 10_000);
+  usageTimer = setInterval(() => { if (!document.hidden) loadUsage(); }, 10_000);
 }
-$('#refresh').addEventListener('click', loadUsage);
-$('#copy').addEventListener('click', async () => {
-  const box = $('#invoice');
+let refreshBtnTimer = 0;
+$('#refresh').addEventListener('click', async () => {
+  const b = $('#refresh');
+  b.disabled = true;
+  b.textContent = 'Refreshing…';
+  clearTimeout(refreshBtnTimer);
+  let ok = false;
   try {
-    await navigator.clipboard.writeText(box.value);
-  } catch {
-    box.select();
-    document.execCommand('copy');
+    ok = await loadUsage();
+  } finally {
+    b.textContent = ok ? 'Updated ✓' : 'Refresh failed';
+    b.disabled = false;
+    refreshBtnTimer = setTimeout(() => { b.textContent = '↻ Refresh'; }, ok ? 1200 : 2500);
   }
 });
+$('#copy').addEventListener('click', (e) => void copyWithFeedback($('#invoice'), e.currentTarget));
 async function payWithToken() {
   const btn = $('#paytoken');
   if (btn.disabled) return; // a payment is already in flight
@@ -608,5 +669,11 @@ async function startScan() {
 $('#scan').addEventListener('click', () => (cam ? stopScan() : startScan()));
 window.addEventListener('pagehide', stopScan);
 
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    void poll();
+    if (usageTimer) void loadUsage();
+  }
+});
+setInterval(() => updateCountdown(lastOrder), 1000);
 poll();
-setInterval(poll, 1500);

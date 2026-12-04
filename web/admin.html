@@ -6,7 +6,8 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>Sats4Tokens · operator</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/style.css?v=12">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="/style.css?v=20261203">
 </head>
 <body>
   <main class="checkout admin">
@@ -15,21 +16,36 @@
       <p class="tag">Merchant view of the gateway's ecash</p>
     </header>
     <section id="login" class="card" hidden>
-      <div class="row"><input id="key" type="password" placeholder="ADMIN_KEY"><button id="go">Open</button></div>
+      <div class="row"><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password"><button id="go" type="button" class="primary">Open</button></div>
+      <p id="login-err" class="bad" aria-live="polite" hidden></p>
+    </section>
+    <section id="load-err" class="card" hidden>
+      <p id="load-err-text" class="bad" aria-live="polite"></p>
+      <div class="row">
+        <button id="retry-load" type="button" class="primary">Retry</button>
+        <button id="change-key" type="button" class="btn-subtle">Change key</button>
+      </div>
     </section>
     <section id="wallet" class="card" hidden>
       <div class="muted">Balance at <span id="mint" class="mono"></span></div>
       <div class="amount"><span id="balance">–</span> <small>sat</small></div>
       <p id="pool" class="hint" hidden></p>
       <p id="refunds" class="bad" hidden></p>
-      <button id="withdraw" class="primary">Withdraw all as ecash token</button>
-      <p id="err" class="bad" hidden></p>
+      <button id="withdraw" type="button" class="primary">Withdraw all as ecash token</button>
+      <div id="withdraw-confirm" class="inline-confirm" hidden>
+        <p>Withdraw <b id="withdraw-sats">0</b> sat as one ecash token? Make sure to copy or save it immediately.</p>
+        <div class="row">
+          <button id="withdraw-yes" type="button" class="btn-danger">Confirm withdraw</button>
+          <button id="withdraw-no" type="button" class="btn-subtle">Cancel</button>
+        </div>
+      </div>
+      <p id="err" class="bad" aria-live="polite" hidden></p>
     </section>
     <section id="out" class="card ok" hidden>
       <div class="big">✅ <span id="out-sats"></span> sat withdrawn</div>
       <div id="out-token" hidden>
         <textarea id="token" rows="5" readonly></textarea>
-        <button id="copy" class="primary">Copy token</button>
+        <button id="copy" type="button" class="primary">Copy token</button>
         <p class="hint">Paste it into any Cashu wallet (e.g. cashu.me → Receive → Ecash).</p>
       </div>
       <p id="out-file" class="hint" hidden></p>
@@ -43,7 +59,7 @@
         <ul id="stable-list" class="hint"></ul>
       </div>
     </section>
-    <section class="card">
+    <section id="orders-card" class="card" hidden>
       <div class="muted">Orders (newest first)</div>
       <table id="orders"></table>
     </section>
@@ -55,6 +71,6 @@
       <div class="scroll"><table id="methods" class="calls prices"></table></div>
     </section>
   </main>
-  <script type="module" src="/admin.js?v=4"></script>
+  <script type="module" src="/admin.js?v=20261203"></script>
 </body>
 </html>

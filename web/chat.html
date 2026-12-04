@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
   <title>Sats4Tokens — chat with any AI, pay in sats</title>
-  <meta name="description" content="Chat with AI free, no signup. Claude, GPT and 60+ models with a key from €1 in bitcoin (Lightning or Cashu). No account, no KYC.">
+  <meta name="description" content="Chat with AI free, no signup. Claude, GPT and more models with a key from €1 in bitcoin (Lightning or Cashu). No account, no KYC.">
   <!-- link previews (X, Telegram, Discord …): crawlers need absolute URLs, so a self-hosted copy points these at its own domain -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sats4Tokens">
   <meta property="og:title" content="Sats4Tokens — chat with any AI, pay in sats">
-  <meta property="og:description" content="Chat free, no signup. Claude, GPT and 60+ models with a key from €1 in bitcoin. No account, no KYC.">
+  <meta property="og:description" content="Chat free, no signup. Claude, GPT and more models with a key from €1 in bitcoin. No account, no KYC.">
   <meta property="og:url" content="https://sats4tokens.bhbtc.xyz/">
   <meta property="og:image" content="https://sats4tokens.bhbtc.xyz/og-card.png">
   <meta property="og:image:width" content="1200">
@@ -20,45 +21,52 @@
   <meta name="theme-color" content="#16171b" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/chat.css?v=2">
+  <link rel="stylesheet" href="/chat.css?v=20261203">
 </head>
 <body>
   <div class="app">
     <aside id="side" class="side">
       <div class="side-top">
         <a class="brand" href="/"><img src="/mark.svg" alt="" width="40" height="25"><span>Sats<i>4</i>Tokens</span></a>
-        <button id="side-close" class="icon only-narrow" aria-label="Close menu">✕</button>
+        <button id="side-close" class="icon only-narrow" type="button" aria-label="Close menu">✕</button>
       </div>
-      <button id="new-chat" class="new-chat">＋ New chat</button>
+      <button id="new-chat" class="new-chat" type="button">＋ New chat</button>
       <nav id="chats" class="chats" aria-label="Your chats"></nav>
       <!-- without a key: today's free messages, and the way to more models -->
       <div id="guest" class="wallet" hidden>
         <div class="wallet-row"><span class="muted">Free today</span> <b id="free-left">—</b></div>
         <div id="free-bar" class="bar"><i></i></div>
-        <p class="muted small">Claude, GPT and every other model with a key. Pay in sats, no account.</p>
-        <a class="btn accent" href="/buy">Get a key</a>
-        <div class="wallet-row small"><button class="linkish key-open">I have a key</button>
-          <a class="linkish" href="/buy">Prices</a></div>
+        <p class="muted small">Claude, GPT and all other models with a key. Pay in sats, no account.</p>
+        <a class="btn" id="side-buy" href="/buy">Get a key</a>
+        <div class="wallet-row small"><button type="button" class="linkish key-open">I have a key</button>
+          <a class="linkish" href="/claim">Free trial</a></div>
       </div>
       <div id="wallet" class="wallet" hidden>
         <div class="wallet-row"><span class="muted">Balance</span> <b id="bal">—</b>
-          <button id="bal-refresh" class="icon small" aria-label="Refresh balance" title="Refresh">↻</button></div>
+          <button id="bal-refresh" class="icon small" type="button" aria-label="Refresh balance" title="Refresh balance">↻</button></div>
         <div id="bal-bar" class="bar"><i></i></div>
         <p id="bal-note" class="muted small" hidden></p>
-        <button id="topup-open" class="btn accent">Top up with sats</button>
+        <button id="topup-open" class="btn accent" type="button">Top up with sats</button>
         <div class="wallet-row small"><span id="key-hint" class="muted mono"></span>
-          <button id="key-forget" class="linkish">Use another key</button></div>
+          <button id="key-forget" type="button" class="linkish">Switch key</button></div>
+        <div id="forget-confirm" class="forget-confirm" hidden>
+          <p class="small">Remove <span id="forget-hint" class="mono"></span> from this browser? Keep a copy — your key is your balance. Chats stay.</p>
+          <div class="forget-actions">
+            <button id="forget-exec" type="button" class="btn danger small-btn">Remove key</button>
+            <button id="forget-cancel" type="button" class="btn small-btn">Keep it</button>
+          </div>
+        </div>
       </div>
-      <p class="side-foot muted small">Chats are saved in this browser only.
-        <a href="/buy">Buy a key</a> · <a href="/network">Network</a> · <a href="https://github.com/beihaili/sats4tokens">GitHub</a></p>
+      <p class="side-foot muted small">Chats stay in this browser only.<br>
+        <a href="/buy">Buy key</a> · <a href="/claim">Free trial</a> · <a href="/network">Network</a> · <a href="https://github.com/beihaili/sats4tokens">GitHub</a></p>
     </aside>
     <div id="scrim" class="scrim" hidden></div>
 
     <main class="main">
       <header class="bar-top">
-        <button id="side-open" class="icon only-narrow" aria-label="Open menu">☰</button>
+        <button id="side-open" class="icon only-narrow" type="button" aria-label="Open menu">☰</button>
         <div class="picker">
-          <button id="model-btn" class="model-btn" aria-haspopup="listbox" aria-expanded="false">
+          <button id="model-btn" class="model-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
             <span id="model-name">Pick a model</span> <span class="caret">▾</span></button>
           <div id="model-pop" class="pop" hidden>
             <input id="model-q" type="search" placeholder="Search models" autocomplete="off" spellcheck="false" aria-label="Search models">
@@ -68,7 +76,7 @@
         </div>
         <span id="model-price" class="muted small price"></span>
         <a id="top-buy" class="btn accent small-btn" href="/buy" hidden>Get a key</a>
-        <button id="sys-btn" class="icon" aria-label="Instructions for this chat" title="Instructions for this chat">⚙</button>
+        <button id="sys-btn" class="icon" type="button" aria-label="Instructions for this chat" title="Instructions for this chat">⚙</button>
       </header>
       <div id="sys-box" class="sys" hidden>
         <label for="sys">Instructions for this chat <span class="muted">(system prompt, optional)</span></label>
@@ -81,19 +89,27 @@
         <!-- a paid model picked without a key -->
         <div id="need-key" class="need-key" hidden>
           <span><b id="need-key-model"></b> needs a key. Free models work without one.</span>
-          <span class="need-key-actions"><a class="btn accent" href="/buy">Get a key</a>
-            <button type="button" class="btn key-open">I have a key</button></span>
+          <span class="need-key-actions">
+            <button type="button" id="use-free" class="btn" hidden>Use free model</button>
+            <a class="btn accent" href="/buy">Get a key</a>
+            <button type="button" class="btn key-open">I have a key</button>
+          </span>
         </div>
         <div id="attach-list" class="attach-list" hidden></div>
         <div class="compose-box">
           <label id="attach" class="icon attach" title="Attach an image" aria-label="Attach an image">📎
             <input id="file" type="file" accept="image/*" multiple hidden></label>
           <textarea id="input" rows="1" placeholder="Message" aria-label="Message"></textarea>
-          <button id="send" class="send" type="submit" aria-label="Send">↑</button>
+          <button id="send" class="send" type="submit" aria-label="Send" disabled>↑</button>
           <button id="stop" class="send stop" type="button" aria-label="Stop" hidden>■</button>
         </div>
         <p class="muted small compose-hint"><span id="cost-hint"></span> Enter to send · Shift+Enter for a new line</p>
       </form>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+        <span id="toast-text"></span>
+        <button id="toast-action" type="button" class="toast-btn" hidden></button>
+      </div>
     </main>
   </div>
 
@@ -103,7 +119,8 @@
       <label for="key-in">Paste your Sats4Tokens key</label>
       <div class="key-row">
         <input id="key-in" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" required>
-        <button class="btn accent" type="submit">Use it</button>
+        <button id="key-toggle" class="btn small-btn" type="button" aria-pressed="false">Show</button>
+        <button id="key-submit" class="btn accent" type="submit">Use it</button>
       </div>
       <p id="key-err" class="bad small" hidden></p>
       <p class="muted small">The key and your chats stay in this browser. Like any AI API, we and the model provider
@@ -121,6 +138,6 @@
     <p id="topup-msg" class="muted small" hidden></p>
   </dialog>
 
-  <script type="module" src="/chat.js?v=2"></script>
+  <script type="module" src="/chat.js?v=20261203"></script>
 </body>
 </html>

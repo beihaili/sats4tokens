@@ -6,34 +6,42 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>Pay with Bitcoin · Sats4Tokens</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/style.css?v=support-20261109">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="/style.css?v=20261203">
 </head>
 <body>
   <main class="checkout">
-    <header>
+    <header class="site-top">
+      <a class="brand" href="/"><img src="/mark.svg" alt="" width="40" height="25"><span>Sats<i>4</i>Tokens</span></a>
+      <nav class="nav" aria-label="Site navigation">
+        <a href="/">Chat</a>
+        <a href="/buy">Buy key</a>
+      </nav>
+    </header>
+    <div style="margin-bottom:14px">
       <h1>⚡ Pay with Bitcoin</h1>
       <p class="tag">No account. No KYC. No card.</p>
-    </header>
+    </div>
     <section id="order" class="card">loading…</section>
     <section id="pay" class="card" hidden>
-      <nav class="tabs">
-        <button data-tab="ln" class="on">⚡ Lightning</button>
-        <button data-tab="cashu">🥜 Cashu ecash</button>
-        <button data-tab="bitcoin" id="btc-btn" hidden>₿ BTC on-chain</button>
-        <button data-tab="stable" id="stable-btn" hidden>💵 USDT / USDC</button>
+      <nav class="tabs" role="group" aria-label="Payment method">
+        <button type="button" data-tab="ln" class="on" aria-pressed="true">⚡ Lightning</button>
+        <button type="button" data-tab="cashu" aria-pressed="false">🥜 Cashu ecash</button>
+        <button type="button" data-tab="bitcoin" id="btc-btn" aria-pressed="false" hidden>₿ BTC on-chain</button>
+        <button type="button" data-tab="stable" id="stable-btn" aria-pressed="false" hidden>💵 USDT / USDC</button>
       </nav>
       <div id="tab-ln">
         <a id="ln-link"><img id="qr" alt="lightning invoice QR"></a>
-        <div class="row"><input id="invoice" readonly><button id="copy">Copy</button></div>
-        <p class="hint">Scan with any Lightning wallet.</p>
+        <div class="row"><input id="invoice" readonly aria-label="Lightning invoice"><button id="copy" type="button">Copy</button></div>
+        <p class="hint">Scan with any Lightning wallet, or tap the QR to open your wallet app.</p>
       </div>
       <div id="tab-cashu" hidden>
-        <textarea id="token" rows="5" placeholder="cashuB…"></textarea>
+        <textarea id="token" rows="5" placeholder="cashuB…" aria-label="Cashu ecash token"></textarea>
         <video id="cam" playsinline muted hidden></video>
         <p id="scanmsg" class="hint" hidden></p>
         <div class="row">
-          <button id="paytoken" class="primary">Pay with token</button>
-          <button id="scan" class="primary scan">📷 Scan QR</button>
+          <button id="paytoken" type="button" class="primary">Pay with token</button>
+          <button id="scan" type="button" class="primary scan">📷 Scan QR</button>
         </div>
         <p class="hint">Paste an ecash token from <span id="mint" class="mono"></span>, or scan its QR.
           The mint can't see who pays whom — blind signatures.</p>
@@ -43,9 +51,9 @@
         <div id="btc-details" hidden>
           <a id="btc-link"><img id="btc-qr" alt="Bitcoin payment QR"></a>
           <div class="muted">Bitcoin mainnet · Send exactly</div>
-          <div class="row"><input id="btc-amount" readonly aria-label="Amount in BTC"><button id="btc-copy-amount">Copy</button></div>
+          <div class="row"><input id="btc-amount" readonly aria-label="Amount in BTC"><button id="btc-copy-amount" type="button">Copy</button></div>
           <div class="muted">To this address</div>
-          <div class="row"><input id="btc-address" readonly aria-label="Bitcoin address"><button id="btc-copy-address">Copy</button></div>
+          <div class="row"><input id="btc-address" readonly aria-label="Bitcoin address"><button id="btc-copy-address" type="button">Copy</button></div>
           <p class="hint">Your wallet adds the network fee.</p>
         </div>
       </div>
@@ -56,14 +64,14 @@
           <p id="stable-warn" class="warn"></p>
           <img id="stable-qr" class="qr" alt="receiving address QR">
           <div class="muted">Send exactly</div>
-          <div class="row stable-amount"><div id="stable-amount" class="amount"></div><button id="copy-amount">Copy</button></div>
+          <div class="row stable-amount"><div id="stable-amount" class="amount"></div><button id="copy-amount" type="button">Copy</button></div>
           <div class="muted">To this address</div>
-          <div class="row"><input id="stable-addr" readonly><button id="copy-addr">Copy</button></div>
+          <div class="row"><input id="stable-addr" readonly aria-label="Receiving address"><button id="copy-addr" type="button">Copy</button></div>
           <p id="stable-hint" class="hint"></p>
         </div>
         <p id="stable-status" class="hint" hidden></p>
       </div>
-      <p id="err" class="bad" hidden></p>
+      <p id="err" class="bad" role="alert" hidden></p>
       <p id="status" class="hint">Waiting for payment… <span id="countdown"></span></p>
     </section>
     <section id="done" class="card ok" hidden>
@@ -73,19 +81,22 @@
     </section>
     <section id="key" class="card" hidden>
       <div class="big">🔑 Your API key</div>
-      <p class="hint">Capped at what you paid (plus any bonus). No account — this key is the account. Save it (or keep this page's URL).</p>
+      <p class="hint">Capped at what you paid (plus any bonus). No account — this key is the account. <b>Bookmark this page</b>: it is your receipt, shows usage, and lets you top up.</p>
       <p class="hint">Stuck, or paid but no key? DM <a href="https://x.com/sats4tokens">@sats4tokens</a> or open an
         <a href="https://github.com/beihaili/sats4tokens/issues">issue</a> — keep this page's link private.</p>
-      <textarea id="env" rows="3" readonly></textarea>
-      <button id="copyenv" class="primary">Copy</button>
+      <textarea id="env" rows="3" readonly aria-label="Base URL and API key"></textarea>
+      <div class="key-actions">
+        <button id="copykey" type="button" class="primary">Copy API key</button>
+        <button id="copyenv" type="button">Copy env vars</button>
+      </div>
       <a id="chat-link" class="button" href="/" style="display: block; text-align: center; margin-top: 10px">💬 Chat with this key in your browser</a>
       <div class="usage-head"><b>Set it up</b> <span class="hint">pick where you use the key, copy, paste</span></div>
       <nav id="setup-tabs" class="tabs setup-tabs" aria-label="Where you use the key"></nav>
       <p id="setup-hint" class="hint"></p>
       <textarea id="setup" rows="7" readonly spellcheck="false" aria-label="Setup"></textarea>
-      <button id="copysetup" class="primary">Copy setup</button>
+      <button id="copysetup" type="button" class="primary">Copy setup</button>
       <div class="usage-head"><b>Usage</b> <span id="balance" class="hint"></span>
-        <button id="refresh" class="link">↻ Refresh</button></div>
+        <button id="refresh" type="button" class="link">↻ Refresh</button></div>
       <p id="low" class="hint" hidden></p>
       <table id="calls" class="calls">
         <thead><tr><th>Time</th><th>Model</th><th>Tokens in / out</th><th>Cost</th></tr></thead>
@@ -106,9 +117,16 @@
         <div class="auto-row">Add <select id="auto-money"></select> when less than
           <input id="auto-below" type="number" min="0.1" max="100" step="0.1" value="0.5"> is left,
           at most <input id="auto-perday" type="number" min="1" max="500" step="1" value="10"> a day.</div>
-        <button id="auto-save" class="primary">Turn on auto top-up</button>
-        <button id="auto-off" class="link" hidden>Turn auto top-up off</button>
-        <p id="auto-msg" class="bad" hidden></p>
+        <button id="auto-save" type="button" class="primary">Turn on auto top-up</button>
+        <button id="auto-off" type="button" class="link" hidden>Turn auto top-up off</button>
+        <div id="auto-off-confirm" class="inline-confirm" hidden>
+          <p>Turn off auto top-up and remove your stored wallet connection from our server?</p>
+          <div class="row">
+            <button id="auto-off-exec" type="button" class="btn-danger">Confirm turn off</button>
+            <button id="auto-off-cancel" type="button" class="btn-subtle">Keep it on</button>
+          </div>
+        </div>
+        <p id="auto-msg" class="bad" role="status" aria-live="polite" hidden></p>
         <p class="hint">In your wallet (Alby Hub, Coinos, Primal, …) add an app connection that may only <b>pay invoices</b>,
           with a budget. When this key runs low we send that wallet one invoice for one top-up; nothing else, and never more
           than your daily cap. The connection is stored on our server until you turn this off.</p>
@@ -121,6 +139,6 @@
     </section>
     <p id="support" class="hint support" hidden><span></span> <a target="_blank" rel="noopener">Ask us on Telegram</a></p>
   </main>
-  <script type="module" src="/checkout.js?v=23"></script>
+  <script type="module" src="/checkout.js?v=20261203"></script>
 </body>
 </html>

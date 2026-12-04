@@ -1,9 +1,12 @@
 // Guided homepage: 1 pick models → 2 choose an amount → 3 choose where you use it → 4 pay. Every step has a sensible
 // default, so a buyer who agrees with them can pay at once; a pinned bar at the bottom always shows the current
 // order and its Pay button, so the button is never "somewhere up the page".
-import { loadModels, renderModels, money, bonusText, callsFor, compactNum } from '/models.js?v=11';
-import { buy } from '/shop.js?v=4';
-import { USES, setupFor, savePlan, copyText, CC_DEFAULT, CODEX_DEFAULT, CHAT_DEFAULT } from '/setup.js?v=2';
+import { loadModels, renderModels, money, bonusText, callsFor, compactNum, CLAUDE_CODE_ONLY } from '/models.js?v=20261203';
+import { buy } from '/shop.js?v=20261203';
+import {
+  USES, setupFor, savePlan, copyWithFeedback, pickDefaultModel, pickSmallClaude,
+  preferredCurrency, rememberCurrency,
+} from '/setup.js?v=20261203';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -14,19 +17,20 @@ const el = (tag, props = {}, ...kids) => {
 const BASE = location.origin + '/v1';
 const PLACEHOLDER = 'sk-your-key';
 
-// the short list in step 1; everything else is one click away in "All models". Only models the shop lists show up.
+// Priority list for step 1; we display up to 6 live models (3×2 balanced grid) across Claude, GPT and DeepSeek.
 const PICKS = [
   ['claude-opus-5-5', 'Newest Claude Opus'],
+  ['claude-sonnet-5-5', 'Daily Claude Sonnet'],
+  ['claude-opus-5', 'Flagship Claude Opus'],
   ['claude-opus-4-8', 'Lowest-cost Claude'],
-  ['claude-sonnet-5-5', 'Claude Sonnet'],
-  ['gpt-6-astra', 'Newest GPT (Codex)'],
+  ['gpt-6-astra', 'Flagship GPT (Codex)'],
   ['gpt-6.1-sol', 'Low-cost GPT'],
   ['deepseek-flash', 'DeepSeek Flash, lowest cost'],
+  ['claude-fable-5-1', 'Claude Fable 5.1'],
+  ['deepseek-v4-pro', 'DeepSeek V4 Pro'],
   ['kimi-k3', 'Kimi by Moonshot'],
   ['gemini-3.1-pro', 'Gemini by Google'],
 ];
-// upstream routes that only accept Claude Code clients (same list as models.js)
-const CLAUDE_CODE_ONLY = new Set(['claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8']);
 
 const state = {
   picked: new Set(),
@@ -43,17 +47,18 @@ let acctFiat = 'eur'; // the currency model prices and key credit are in
 let table = { sync() {} };
 
 export async function mountHome({ ref }) {
-  $('#buy-currency').onchange = () => {
-    state.currency = $('#buy-currency').value;
+  const curSelect = $('#buy-currency');
+  const allowed = [...curSelect.options].map((o) => o.value);
+  state.currency = preferredCurrency(allowed);
+  if (allowed.includes(state.currency)) curSelect.value = state.currency;
+  curSelect.onchange = () => {
+    state.currency = curSelect.value;
+    rememberCurrency(state.currency);
     void loadQuote();
   };
   $('#pay-btn').onclick = pay;
   $('#bar-btn').onclick = pay;
-  $('#setup-copy').onclick = async (e) => {
-    await copyText($('#setup'));
-    e.target.textContent = 'Copied ✓';
-    setTimeout(() => (e.target.textContent = 'Copy'), 1600);
-  };
+  $('#setup-copy').onclick = (e) => void copyWithFeedback($('#setup'), e.currentTarget);
   state.ref = ref;
   watchBar();
   renderUses();
@@ -65,8 +70,13 @@ export async function mountHome({ ref }) {
     acctFiat = data.shop.accountFiat ?? data.shop.fiat;
     for (const u of document.querySelectorAll('.unit')) u.textContent = acctFiat.toUpperCase();
     for (const n of document.querySelectorAll('.nmodels')) n.textContent = String(models.length);
-    // default picks (operator's choice): newest Claude Opus, newest GPT, the cheapest strong chat model
-    for (const id of [CC_DEFAULT, CODEX_DEFAULT, CHAT_DEFAULT]) if (byId.has(id)) state.picked.add(id);
+    // default picks: always live models — best Claude + best GPT + cheapest strong chat model
+    const defaults = [
+      pickDefaultModel('claude-code', models),
+      pickDefaultModel('codex', models),
+      pickDefaultModel('app', models),
+    ];
+    for (const id of defaults) if (byId.has(id)) state.picked.add(id);
     if (!state.picked.size && models[0]) state.picked.add(models[0].model);
     table = await renderModels($('#models'), { data, pick: { picked: state.picked, onChange: () => changed() } });
   } else {
@@ -88,7 +98,7 @@ function changed() {
 // ---------------------------------------------------------------- step 1: models
 function renderPicks() {
   if (!models.length) return;
-  const shown = PICKS.filter(([id]) => byId.has(id));
+  const shown = PICKS.filter(([id]) => byId.has(id)).slice(0, 6);
   // models ticked in the full list that are not on the short list get a card too, so the selection is visible here
   const extra = [...state.picked].filter((id) => !shown.some(([s]) => s === id) && byId.has(id)).map((id) => [id, byId.get(id).vendor]);
   const cards = [...shown, ...extra].map(([id, label]) => {
@@ -123,18 +133,18 @@ async function loadQuote() {
   $('#amounts').replaceChildren();
   say('#amount-msg', 'Loading amounts…');
   try {
-    const r = await fetch('/api/shop?currency=' + cur);
+    const r = await fetch('/api/shop?currency=' + encodeURIComponent(cur));
     const q = await r.json();
     if (cur !== state.currency) return; // a newer currency switch won
-    if (!r.ok) throw new Error(q.error);
+    if (!r.ok) throw new Error(q.error || `HTTP ${r.status}`);
     quote = q;
     if (q.support) { $('#support a').href = q.support; $('#support').hidden = false; }
     if (q.bitcoinEnabled) $('#methods').textContent = 'Lightning, Cashu ecash or on-chain BTC';
     const ok = q.enabled ? q.amounts : [];
     // keep the buyer's amount when it still exists in this currency, else the smallest one on sale
     if (!ok.includes(state.amount)) state.amount = ok[0] ?? null;
-    say('#amount-msg', !q.enabled
-      ? 'No amounts on sale right now. Try another currency or check back later.'
+    say('#amount-msg', !ok.length
+      ? 'Sold out right now. Try another currency or check back later.'
       : cur === q.accountFiat ? '' : `The key holds ${q.accountFiat.toUpperCase()} credit · 1 ${cur.toUpperCase()} ≈ ${Number(q.accountRate.toFixed(4))} ${q.accountFiat.toUpperCase()}. Final quote on the next page.`);
   } catch (e) {
     quote = null;
@@ -167,23 +177,21 @@ function estimateText(credit) {
 
 function renderAmounts() {
   const box = $('#amounts');
-  if (!quote?.enabled) {
+  if (!quote?.enabled || !quote.amounts?.length) {
     box.replaceChildren();
     $('#estimate').replaceChildren();
     return;
   }
   const cur = state.currency;
-  box.replaceChildren(...(quote.tiers ?? quote.amounts).map((a) => {
-    const available = quote.amounts.includes(a);
+  // Show only available tiers: don't clutter the row with disabled sold-out tiers when buyable ones are ready.
+  box.replaceChildren(...quote.amounts.map((a) => {
     const on = a === state.amount;
     const bonus = bonusText(quote, a);
-    const b = el('button', { type: 'button', className: 'amountcard' + (on ? ' on' : ''), disabled: !available, ariaPressed: String(on) },
+    const b = el('button', { type: 'button', className: 'amountcard' + (on ? ' on' : ''), ariaPressed: String(on) },
       el('b', { textContent: money(Number(a), cur) }),
       bonus && el('em', { textContent: bonus }),
       quote.sats?.[a] && el('small', { textContent: '≈ ' + quote.sats[a].toLocaleString('en') + ' sat' }),
-      available
-        ? el('span', { className: 'est', textContent: estimateText(creditOf(a)) })
-        : el('span', { className: 'est', textContent: quote.amounts.length ? 'Sold out right now' : 'Sold out' }),
+      el('span', { className: 'est', textContent: estimateText(creditOf(a)) }),
     );
     b.onclick = () => {
       state.amount = a;
@@ -230,12 +238,12 @@ function suggestedUse() {
   return 'app';
 }
 
-/** The model the setup snippet names: the first picked model that client can use, else its default. */
+/** The model the setup snippet names: the first picked model that client can use, else its live default. */
 function setupModel(use = state.use) {
   const ms = pickedModels().filter((m) => m.perCall === undefined);
-  if (use === 'claude-code') return ms.find((m) => m.endpoints.includes('anthropic'))?.model ?? CC_DEFAULT;
-  if (use === 'codex') return ms.find((m) => /^gpt-/.test(m.model))?.model ?? CODEX_DEFAULT;
-  return ms.find((m) => !CLAUDE_CODE_ONLY.has(m.model))?.model ?? CHAT_DEFAULT;
+  if (use === 'claude-code') return ms.find((m) => m.endpoints.includes('anthropic'))?.model ?? pickDefaultModel('claude-code', models);
+  if (use === 'codex') return ms.find((m) => /^gpt-/.test(m.model))?.model ?? pickDefaultModel('codex', models);
+  return ms.find((m) => !CLAUDE_CODE_ONLY.has(m.model))?.model ?? pickDefaultModel('app', models);
 }
 
 function renderUses() {
@@ -251,16 +259,17 @@ function renderUses() {
     };
     return b;
   }));
-  const s = setupFor(state.use, { base: BASE, key: PLACEHOLDER, model: setupModel() });
+  const defaultClaude = pickDefaultModel('claude-code', models);
+  const s = setupFor(state.use, { base: BASE, key: PLACEHOLDER, model: setupModel(), smallModel: pickSmallClaude(models) });
   $('#setup-hint').textContent = s.hint;
   $('#setup').value = s.text;
   $('#setup').rows = s.rows;
   const ms = pickedModels();
   let warn = '';
   if (state.use === 'claude-code' && ms.length && !ms.some((m) => m.endpoints.includes('anthropic'))) {
-    warn = `Claude Code needs a Claude model, so this uses ${CC_DEFAULT}. The models you picked work in the other apps.`;
+    warn = `Claude Code needs a Claude model, so this uses ${defaultClaude}. The models you picked work in the other apps.`;
   } else if (state.use !== 'claude-code' && ms.some((m) => CLAUDE_CODE_ONLY.has(m.model))) {
-    warn = 'Claude Opus 4.6–4.8 here answer Claude Code only. In other apps use another Claude, e.g. claude-opus-5-5.';
+    warn = `Claude Opus 4.6–4.8 here answer Claude Code only. In other apps use another Claude, e.g. ${defaultClaude}.`;
   }
   say('#use-warn', warn);
 }
@@ -286,7 +295,7 @@ function renderSummary() {
     el('b', { textContent: a ? `${paid} key` : 'No amount yet' }),
     el('span', { textContent: [bonus, a && quote?.sats?.[a] && `≈ ${quote.sats[a].toLocaleString('en')} sat`, `for ${use.name}`].filter(Boolean).join(' · ') }));
   $('#bar-btn').disabled = !can;
-  $('#bar-btn').textContent = state.busy ? '…' : a ? `Pay ${paid} →` : 'Choose amount';
+  $('#bar-btn').textContent = state.busy ? 'Creating…' : a ? `Pay ${paid} →` : 'Choose amount';
   if (!a) $('#bar-btn').disabled = false; // then it scrolls to step 2 instead
 }
 

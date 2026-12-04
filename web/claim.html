@@ -6,8 +6,9 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>Trial key for bitcoin holders · Sats4Tokens</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="Sign a message with a bitcoin address you hold and get a free AI API key. No account, no KYC.">
-  <link rel="stylesheet" href="/style.css?v=ux-20261108">
+  <link rel="stylesheet" href="/style.css?v=20261203">
   <style>
     .claim ol.steps { padding-left: 1.2em; margin: 0; }
     .claim ol.steps li { margin: .2em 0; }
@@ -21,20 +22,34 @@
       background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; margin-right: .4em; }
     .claim .row { display: flex; gap: 8px; align-items: center; }
     .claim .row input { flex: 1; min-width: 0; }
-    .claim #error, .claim #wallet-msg { margin: 10px 0 0; }
+    .claim #error, .claim #s1-error, .claim #wallet-msg { margin: 10px 0 0; }
     .claim #unisat-btn { margin-top: 4px; }
     .claim .or { margin: 14px 0 6px; }
     .claim .uses { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 8px; }
     .claim .uses button { font-size: 15px; padding: 9px 6px; }
+    .claim .unisat-alt { margin: 10px 0 0; }
+    .claim .back-link { color: var(--muted); text-decoration: none; font-weight: 600; }
+    .claim .back-link:hover { color: var(--accent); }
     @media (max-width: 480px) { .claim .uses { grid-template-columns: 1fr 1fr; } }
+    @media (prefers-color-scheme: dark) { .claim .step-n { color: #16171b; } }
   </style>
 </head>
 <body>
   <main class="checkout claim">
-    <header>
+    <header class="site-top">
+      <a class="brand" href="/"><img src="/mark.svg" alt="" width="40" height="25"><span>Sats<i>4</i>Tokens</span></a>
+      <nav class="nav" aria-label="Site navigation">
+        <a href="/">Chat</a>
+        <a href="/buy">Buy key</a>
+        <a href="/claim" aria-current="page">Free trial</a>
+        <a href="/network">Network</a>
+        <a href="https://github.com/beihaili/sats4tokens">GitHub</a>
+      </nav>
+    </header>
+    <div style="margin-bottom:14px">
       <h1>🎁 Trial key for bitcoin holders</h1>
       <p class="tag" id="tagline">Sign a message with a bitcoin address you hold, get a free AI API key. No account, no KYC.</p>
-    </header>
+    </div>
 
     <section id="rules" class="card rules">loading…</section>
 
@@ -46,20 +61,24 @@
 
     <section id="s1" class="card" hidden>
       <h2><span class="step-n">1</span>Your bitcoin address</h2>
-      <button id="unisat-btn" class="primary">Connect UniSat and sign</button>
-      <p id="wallet-msg" class="bad" hidden></p>
-      <p class="hint or">Or type an address and sign the message in any wallet:</p>
-      <div class="row">
-        <input id="addr" placeholder="bc1q…, bc1p…, 1… or 3…" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button id="get">Get message</button>
+      <div id="unisat-primary" hidden>
+        <button id="unisat-btn" type="button" class="primary">Connect UniSat and sign</button>
+        <p class="hint or">Or paste an address and sign the message in any wallet:</p>
       </div>
+      <div class="row">
+        <input id="addr" placeholder="bc1q…, bc1p…, 1… or 3…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Bitcoin address">
+        <button id="get" type="button" class="primary" style="width:auto;margin:0;white-space:nowrap" disabled>Get message</button>
+      </div>
+      <p id="wallet-msg" class="bad" role="alert" hidden></p>
+      <p id="s1-error" class="bad" role="alert" hidden></p>
       <p class="hint">Single-key addresses only (no multisig). Use an address you're fine with us looking up: see "What we see" below.</p>
+      <p id="unisat-note" class="hint unisat-alt" hidden>Using the <a href="https://unisat.io/download" target="_blank" rel="noopener">UniSat</a> extension? Open this page there for one-click signing.</p>
     </section>
 
     <section id="s2" class="card" hidden>
       <h2><span class="step-n">2</span>Sign this message</h2>
-      <textarea id="msg" class="msg" rows="3" readonly></textarea>
-      <div class="row"><button id="copy-msg">Copy message</button><span id="exp" class="hint"></span></div>
+      <textarea id="msg" class="msg" rows="3" readonly aria-label="Message to sign"></textarea>
+      <div class="row"><button id="copy-msg" type="button">Copy message</button><span id="exp" class="hint"></span></div>
       <details>
         <summary>How to sign it in your wallet</summary>
         <ul>
@@ -71,9 +90,9 @@
         Copy the message exactly: one line, no extra spaces. The signature is a line of base64.
       </details>
       <h2 style="margin-top:16px"><span class="step-n">3</span>Paste the signature</h2>
-      <textarea id="sig" rows="3" placeholder="H… or AkgwRQ…" spellcheck="false"></textarea>
-      <button id="claim" class="primary">Get my trial key</button>
-      <p id="error" class="bad" hidden></p>
+      <textarea id="sig" rows="3" placeholder="H… or AkgwRQ…" spellcheck="false" aria-label="Message signature"></textarea>
+      <button id="claim" type="button" class="primary" disabled>Get my trial key</button>
+      <p id="error" class="bad" role="alert" hidden></p>
     </section>
 
     <section class="card">
@@ -85,8 +104,8 @@
         <li>Like any API relay, we can see the requests you send with the key. The key isn't linked to any name or email.</li>
       </ul>
     </section>
-    <p class="hint"><a href="/buy">← Buy a key with sats instead</a></p>
+    <p class="hint"><a class="back-link" href="/buy">← Buy a key with sats instead</a></p>
   </main>
-  <script type="module" src="/claim.js?v=6"></script>
+  <script type="module" src="/claim.js?v=20261203"></script>
 </body>
 </html>

@@ -3,10 +3,10 @@
 // replies stream from the key's base URL (/v1/chat/completions, the same OpenAI-compatible endpoint the key works
 // with everywhere else) and the balance comes from POST /api/key. The key and the chats live in this browser's
 // localStorage, nothing on our server.
-import { blocks, splitThink } from '/md.js?v=1';
-import { money, CLAUDE_CODE_ONLY } from '/models.js?v=12';
-import { mountShop } from '/shop.js?v=4';
-import { CHAT_DEFAULT } from '/setup.js?v=2';
+import { blocks, splitThink } from '/md.js?v=20261203';
+import { money, CLAUDE_CODE_ONLY } from '/models.js?v=20261203';
+import { mountShop } from '/shop.js?v=20261203';
+import { CHAT_DEFAULT, copyWithFeedback } from '/setup.js?v=20261203';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -69,10 +69,13 @@ async function connect(k) {
 }
 
 function drawWallet() {
+  const onHero = !key && (!chat || !chat.messages.length);
   $('#wallet').hidden = !key;
   $('#guest').hidden = !!key;
-  $('#top-buy').hidden = !!key;
+  // Avoid triple competing orange CTAs on the empty hero: show top-bar CTA once the chat starts (or when hero is gone).
+  $('#top-buy').hidden = !!key || onHero;
   $('#attach').hidden = !key; // free models take text only
+  $('#forget-confirm').hidden = true;
   if (!key) {
     $('#free-left').textContent = free.enabled ? `${free.left} / ${free.perDay} left` : 'off';
     const bar = $('#free-bar');
@@ -107,11 +110,14 @@ function drawWallet() {
 }
 
 async function refreshBalance() {
-  if (!key || !account || account.external) return;
+  if (!key || !account || account.external) return false;
+  let ok = false;
   try {
     await connect(key);
+    ok = Boolean(account && !account.offline);
   } catch { /* shown on the next send */ }
   drawWallet();
+  return ok;
 }
 
 // ------------------------------------------------------------------ models
@@ -155,6 +161,18 @@ function setModel(name) {
   drawModel();
 }
 
+const availableFreeModels = () => (free.enabled ? free.models.filter((m) => priceOf(m)) : []);
+
+function updateSendReady() {
+  const locked = !!model && !usable(model);
+  const hasContent = Boolean($('#input').value.trim() || attachments.length);
+  $('#send').disabled = locked || !hasContent;
+}
+
+function updateSysIndicator() {
+  $('#sys-btn').classList.toggle('has-sys', Boolean($('#sys').value.trim()));
+}
+
 function drawModel() {
   $('#model-name').textContent = model || 'Pick a model';
   const m = priceOf(model);
@@ -163,7 +181,13 @@ function drawModel() {
   const locked = !!model && !usable(model);
   $('#need-key').hidden = !locked;
   $('#need-key-model').textContent = model;
-  $('#send').disabled = locked;
+  const freeChoices = availableFreeModels();
+  const useFreeBtn = $('#use-free');
+  if (useFreeBtn) {
+    useFreeBtn.hidden = !(locked && freeChoices.length);
+    if (freeChoices.length) useFreeBtn.textContent = `Use ${freeChoices[0]} (free)`;
+  }
+  updateSendReady();
   const empty = $('#thread .empty .which');
   if (empty) empty.textContent = model;
 }
@@ -232,6 +256,28 @@ function saveChats() {
   while (!store.set(LS.chats, chats) && chats.length > 1) chats.pop();
 }
 
+let toastTimer = 0;
+function showToast(text, actionLabel = '', onAction = null, ms = 5500) {
+  const box = $('#toast');
+  const act = $('#toast-action');
+  clearTimeout(toastTimer);
+  $('#toast-text').textContent = text;
+  if (actionLabel && onAction) {
+    act.textContent = actionLabel;
+    act.hidden = false;
+    act.onclick = () => {
+      clearTimeout(toastTimer);
+      box.hidden = true;
+      onAction();
+    };
+  } else {
+    act.hidden = true;
+    act.onclick = null;
+  }
+  box.hidden = false;
+  toastTimer = setTimeout(() => { box.hidden = true; }, ms);
+}
+
 function drawChats() {
   const box = $('#chats');
   box.replaceChildren();
@@ -244,13 +290,22 @@ function drawChats() {
     if (l !== last) box.append(el('div', { className: 'chats-day', textContent: (last = l) }));
     const a = el('a', { href: '#' + c.id, textContent: c.title || 'New chat', title: c.title || '' });
     a.onclick = (e) => { e.preventDefault(); openChat(c.id); closeSide(); };
-    const del = el('button', { className: 'del', textContent: '✕', title: 'Delete chat', ariaLabel: 'Delete chat' });
+    const del = el('button', { type: 'button', className: 'del', textContent: '✕', title: 'Delete chat', ariaLabel: 'Delete chat' });
     del.onclick = () => {
-      if (!confirm(`Delete "${c.title || 'this chat'}"?`)) return;
+      const idx = chats.indexOf(c);
+      const wasOpen = chat === c;
       chats = chats.filter((x) => x !== c);
       saveChats();
-      if (chat === c) newChat();
+      if (wasOpen) newChat();
       else drawChats();
+      showToast(`Deleted "${c.title || 'chat'}"`, 'Undo', () => {
+        if (!chats.some((x) => x.id === c.id)) {
+          chats.splice(Math.min(idx, chats.length), 0, c);
+          saveChats();
+        }
+        if (wasOpen) openChat(c.id);
+        else drawChats();
+      }, 6000);
     };
     box.append(el('div', { className: 'chat-item' + (c === chat ? ' on' : '') }, a, del));
   }
@@ -262,8 +317,10 @@ function newChat() {
   history.replaceState(null, '', location.pathname);
   $('#sys').value = '';
   $('#sys-box').hidden = true;
+  updateSysIndicator();
   drawChats();
   drawThread();
+  drawWallet();
   $('#input').focus();
 }
 
@@ -276,8 +333,10 @@ function openChat(id) {
   if (c.model && priceOf(c.model)) { model = c.model; drawModel(); }
   $('#sys').value = c.system ?? '';
   $('#sys-box').hidden = !c.system;
+  updateSysIndicator();
   drawChats();
   drawThread();
+  drawWallet();
 }
 
 function ensureChat(firstText) {
@@ -309,14 +368,17 @@ function drawThread() {
     for (const idea of IDEAS) ideas.append(el('button', { type: 'button', textContent: idea, onclick: () => submit(idea) }));
     if (!key) {
       // the front page for a new visitor: try it now, then the way to every model
+      const liveFree = availableFreeModels();
+      const freeList = liveFree.length ? liveFree : free.models;
+      const modelCount = models.length ? `${models.length}` : '25+';
       const cta = el('div', { className: 'cta' },
-        el('a', { className: 'btn accent', href: '/buy', textContent: 'Get a key for all models' }),
+        el('a', { className: 'btn accent', href: '/buy', textContent: `Get a key for all ${modelCount} models` }),
         el('button', { type: 'button', className: 'btn key-open', textContent: 'I have a key', onclick: openKey }));
       box.append(el('div', { className: 'empty hero-empty' },
         el('h2', { textContent: 'Chat with AI. Pay in sats.' }),
-        el('p', { className: 'muted' }, free.enabled
-          ? `Try ${free.models.join(', ')} free, no signup (${free.perDay} messages a day). Claude, GPT and 60+ more models with a key, from €1 in Lightning or Cashu. No account, no KYC.`
-          : 'Claude, GPT, DeepSeek and 60+ more models with one key, from €1 in Lightning or Cashu. No account, no KYC.'),
+        el('p', { className: 'muted' }, free.enabled && freeList.length
+          ? `Try ${freeList.join(', ')} free, no signup (${free.perDay} messages a day). Claude, GPT and all ${modelCount} models with a key, from €1 in Lightning or Cashu. No account, no KYC.`
+          : `Claude, GPT, DeepSeek and all ${modelCount} models with one key, from €1 in Lightning or Cashu. No account, no KYC.`),
         cta, ideas));
       return;
     }
@@ -396,12 +458,7 @@ function errorBox(err) {
 }
 
 async function copy(text, btn) {
-  try {
-    await navigator.clipboard.writeText(text);
-    const was = btn.textContent;
-    btn.textContent = 'Copied';
-    setTimeout(() => { btn.textContent = was; }, 1200);
-  } catch { /* no clipboard permission */ }
+  await copyWithFeedback(text, btn, { copied: 'Copied ✓', failed: 'Copy failed' });
 }
 
 $('#thread').addEventListener('click', (e) => {
@@ -591,6 +648,8 @@ async function submit(text) {
   const prev = [...$('#thread').querySelectorAll('.msg.bot')].pop();
   if (prev) fillBot(prev, c.messages[Number(prev.dataset.i)], false);
   drawChats();
+  drawWallet();
+  updateSendReady();
   await reply();
 }
 
@@ -607,6 +666,7 @@ const input = $('#input');
 function grow() {
   input.style.height = 'auto';
   input.style.height = Math.min(input.scrollHeight, window.innerHeight * 0.4) + 'px';
+  updateSendReady();
 }
 input.addEventListener('input', grow);
 input.addEventListener('keydown', (e) => {
@@ -619,7 +679,13 @@ input.addEventListener('keydown', (e) => {
 $('#composer').onsubmit = (e) => { e.preventDefault(); void submit(input.value); };
 $('#stop').onclick = () => busy?.abort();
 $('#sys-btn').onclick = () => { $('#sys-box').hidden = !$('#sys-box').hidden; if (!$('#sys-box').hidden) $('#sys').focus(); };
-$('#sys').oninput = () => { if (chat) { chat.system = $('#sys').value.trim(); saveChats(); } };
+$('#sys').oninput = () => { updateSysIndicator(); if (chat) { chat.system = $('#sys').value.trim(); saveChats(); } };
+$('#use-free')?.addEventListener('click', () => {
+  const freeChoices = availableFreeModels();
+  if (!freeChoices.length) return;
+  setModel(freeChoices[0]);
+  input.focus();
+});
 
 /** An image as a JPEG data: URL, at most 1280px on its long side (keeps requests and browser storage small). */
 async function shrink(file) {
@@ -644,11 +710,15 @@ function drawAttachments() {
   box.replaceChildren(...attachments.map((src, i) => el('div', { className: 'thumb' }, el('img', { src, alt: 'attachment' }),
     el('button', { type: 'button', textContent: '✕', ariaLabel: 'Remove image', onclick: () => { attachments.splice(i, 1); drawAttachments(); } }))));
   box.hidden = !attachments.length;
+  updateSendReady();
 }
 $('#file').onchange = (e) => { void addFiles([...e.target.files]); e.target.value = ''; };
 input.addEventListener('paste', (e) => {
   const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
-  if (files.length) { e.preventDefault(); void addFiles(files); }
+  if (!files.length) return;
+  e.preventDefault();
+  if (!key) return showToast('Images require a key — free chat is text only.');
+  void addFiles(files);
 });
 const main = document.querySelector('.main');
 main.addEventListener('dragover', (e) => { if (key && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); main.classList.add('drop'); } });
@@ -656,49 +726,92 @@ main.addEventListener('dragleave', (e) => { if (!main.contains(e.relatedTarget))
 main.addEventListener('drop', (e) => { e.preventDefault(); main.classList.remove('drop'); if (key) void addFiles([...e.dataTransfer.files]); });
 
 // ------------------------------------------------------------------ key form, top-up, sidebar
+$('#key-toggle').onclick = () => {
+  const box = $('#key-in');
+  const show = box.type === 'password';
+  box.type = show ? 'text' : 'password';
+  $('#key-toggle').textContent = show ? 'Hide' : 'Show';
+  $('#key-toggle').setAttribute('aria-pressed', String(show));
+  box.focus();
+};
 $('#key-form').onsubmit = async (e) => {
   e.preventDefault();
-  const k = 'sk-' + $('#key-in').value.trim().replace(/^sk-/, '');
+  const raw = $('#key-in').value.trim().replace(/\s+/g, '');
+  if (!raw) return;
+  const k = 'sk-' + raw.replace(/^sk-/, '');
   const err = $('#key-err');
   err.hidden = true;
-  const btn = e.target.querySelector('button');
+  const btn = $('#key-submit');
   btn.disabled = true;
+  btn.textContent = 'Checking…';
   try {
     await connect(k);
     key = k;
     store.set(LS.key, k);
     $('#key-in').value = '';
+    $('#key-in').type = 'password';
+    $('#key-toggle').textContent = 'Show';
+    $('#key-toggle').setAttribute('aria-pressed', 'false');
     $('#key-dlg').close();
     drawWallet();
     drawModel();
     if (!chat?.messages.length) drawThread();
+    showToast(`Key loaded — ready for all ${models.length || ''} models.`.replace('  ', ' '), '', null, 3200);
     input.focus();
   } catch (x) {
     err.textContent = x.message;
     err.hidden = false;
   } finally {
     btn.disabled = false;
+    btn.textContent = 'Use it';
   }
 };
 $('#key-forget').onclick = () => {
-  if (!confirm('Remove this key from this browser? Keep a copy: the key is your balance. Your chats stay.')) return;
+  $('#forget-hint').textContent = 'sk-…' + key.slice(-4);
+  $('#forget-confirm').hidden = !$('#forget-confirm').hidden;
+  if (!$('#forget-confirm').hidden) $('#forget-cancel').focus();
+};
+$('#forget-cancel').onclick = () => { $('#forget-confirm').hidden = true; };
+$('#forget-exec').onclick = () => {
   if (busy) busy.abort();
   key = '';
   account = null;
   shopMounted = false; // the top-up dialog was for that key
   store.del(LS.key);
+  $('#forget-confirm').hidden = true;
   drawWallet();
   pickDefault();
   if (!chat?.messages.length) drawThread();
+  showToast('Key removed from this browser. Your chats are still here.', '', null, 4000);
 };
 function openKey() {
   closeSide();
   $('#key-err').hidden = true;
+  $('#key-in').type = 'password';
+  $('#key-toggle').textContent = 'Show';
+  $('#key-toggle').setAttribute('aria-pressed', 'false');
   $('#key-dlg').showModal();
   $('#key-in').focus();
 }
+for (const dlg of [$('#key-dlg'), $('#topup')]) {
+  dlg.addEventListener('click', (e) => {
+    if (e.target !== dlg) return;
+    const rect = dlg.getBoundingClientRect();
+    const outside = e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
+    if (outside) dlg.close();
+  });
+}
 document.addEventListener('click', (e) => { if (e.target.closest('.key-open')) openKey(); });
-$('#bal-refresh').onclick = () => void refreshBalance();
+$('#bal-refresh').onclick = async () => {
+  const b = $('#bal-refresh');
+  b.disabled = true;
+  try {
+    const ok = await refreshBalance();
+    showToast(ok ? 'Balance refreshed.' : 'Could not refresh balance.', '', null, ok ? 1800 : 3000);
+  } finally {
+    b.disabled = false;
+  }
+};
 
 let shopMounted = false;
 function openTopup() {

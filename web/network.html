@@ -6,15 +6,25 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <title>Sats4Tokens — upstream network</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/style.css?v=11">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="/style.css?v=20261203">
 </head>
 <body>
   <main class="checkout wide">
-    <header>
-      <h1><a class="home" href="/">🔑 Sats4Tokens</a> <span class="sub">upstream network</span></h1>
-      <p class="tag">One key, many upstreams. None of them knows who you are, and none of them sees all the traffic.</p>
-      <nav class="nav"><a href="/buy">← Buy a key</a> · <a href="/">Chat</a></nav>
+    <header class="site-top">
+      <a class="brand" href="/"><img src="/mark.svg" alt="" width="40" height="25"><span>Sats<i>4</i>Tokens</span></a>
+      <nav class="nav" aria-label="Site navigation">
+        <a href="/">Chat</a>
+        <a href="/buy">Buy key</a>
+        <a href="/claim">Free trial</a>
+        <a href="/network" aria-current="page">Network</a>
+        <a href="https://github.com/beihaili/sats4tokens">GitHub</a>
+      </nav>
     </header>
+    <div style="margin-bottom:16px">
+      <h1>Upstream network</h1>
+      <p class="tag">One key, many upstreams. None of them knows who you are, and none of them sees all the traffic.</p>
+    </div>
 
     <section class="card">
       <div id="stats" class="stats"></div>
@@ -35,12 +45,15 @@
 
     <div class="cols">
       <section class="card">
-        <h2 id="route-title">Where a request goes</h2>
+        <div class="route-head">
+          <h2 id="route-title">Where a request goes</h2>
+          <button id="route-reset" type="button" class="link" hidden>Show all models</button>
+        </div>
         <div id="route"></div>
       </section>
       <section class="card">
         <h2>Latest real requests</h2>
-        <p class="hint">Calls made with Sats4Tokens keys, and the upstream that served each one. Only time, model and node — no key, no content.</p>
+        <p class="hint">Calls made with Sats4Tokens keys, and the upstream that served each one. Click any model to inspect its route.</p>
         <ul id="recent" class="recent"></ul>
       </section>
     </div>
@@ -52,6 +65,6 @@
         The routing table is the one the relay really uses — highest priority first, by weight inside a tier, the next tier on failure.</p>
     </section>
   </main>
-  <script type="module" src="/network.js?v=2"></script>
+  <script type="module" src="/network.js?v=20261203"></script>
 </body>
 </html>
