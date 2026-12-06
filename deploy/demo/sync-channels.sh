@@ -79,7 +79,7 @@ q() { printf "REPLACE INTO options (\`key\`, value) VALUES ('%s', '%s');\n" "$1"
   # since 2026-10-04 this is the official BHBTC EU relay: no "demo" wording in anything users see
   q SystemName "BHBTC Relay · Europe"
   # Notice = Markdown paragraphs separated by a blank line; newest announcement under the standing intro line.
-  q Notice "$(printf '%s\n\n%s\n\n%s' "🇪🇺 BHBTC Relay Europe. Prices in EUR. Top up with Lightning or native USDC on Base or Solana. No account details, no KYC." "⚠️ Oct 21: retired — hy3, hy4-preview, muse-spark-1.3-contributor, muse-spark-1.2-contributor, mimo-v2.5-pro, mimo-v2.5, gemini-3-flash-preview are no longer available. Use mimo-v2.6-pro / mimo-v2.6-flash or another Gemini model such as gemini-3.5-flash instead." "🆕 Oct 8: new models — Qwen 3.7 Plus / 3.8 Flash, MiniMax M3 / M2.7 / M2.5, Xiaomi MiMo V2.6, GLM 5.3 FlashX, Kimi K2.7 Code, Grok 4.7 / 4.6 / 4.5 and more, Gemini 3.1 Pro / 2.5 Pro / Flash family, Claude Sonnet 5.5 / Sonnet 5 / Haiku 4.5 / Sonnet 4.6. DeepSeek V4 Pro / Flash and GLM 5.3 are now cheaper. Long prompts (Qwen 3.7 Plus over 256K, MiniMax M3 over 512K, Grok over 200K tokens; GPT 5.6 Sol / Terra, GPT 6 Astra / Sol and GPT 6.1 Sol over 272K tokens) are billed at the long-context rate. See Pricing for € per 1M tokens.")"
+  q Notice "$(printf '%s\n\n%s\n\n%s\n\n%s' "🇪🇺 BHBTC Relay Europe. Prices in EUR. Top up with Lightning or native USDC on Base or Solana. No account details, no KYC." "🆕 **Claude Fable 5.2 is available**: \`claude-fable-5-2\`. Per 1M tokens: input €2.9053, output €14.5267, cache read €0.0727. Streaming, automatic tool use and prompt caching supported; forced tool_choice (tool/any) is not supported." "⚠️ Oct 27: retired — gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite are no longer available. Use a Gemini 3.x model such as gemini-3.5-flash, gemini-3.1-pro or gemini-3.1-flash-lite instead. ⚠️ Oct 21: retired — hy3, hy4-preview, muse-spark-1.3-contributor, muse-spark-1.2-contributor, mimo-v2.5-pro, mimo-v2.5, gemini-3-flash-preview are no longer available. Use mimo-v2.6-pro / mimo-v2.6-flash or another Gemini model such as gemini-3.5-flash instead." "🆕 Oct 8: new models — Qwen 3.7 Plus / 3.8 Flash, MiniMax M3 / M2.7 / M2.5, Xiaomi MiMo V2.6, GLM 5.3 FlashX, Kimi K2.7 Code, Grok 4.7 / 4.6 / 4.5 and more, Gemini 3.1 Pro / 2.5 Pro / Flash family, Claude Sonnet 5.5 / Sonnet 5 / Haiku 4.5 / Sonnet 4.6. DeepSeek V4 Pro / Flash and GLM 5.3 are now cheaper. Long prompts (Qwen 3.7 Plus over 256K, MiniMax M3 over 512K, Grok over 200K tokens; GPT 5.6 Sol / Terra, GPT 6 Astra / Sol and GPT 6.1 Sol over 272K tokens) are billed at the long-context rate. See Pricing for € per 1M tokens.")"
   # API key groups: every user here is in "default". Production's extra group offers (e.g. a video-model trial
   # group for default users) don't apply to this relay, so a new key only offers "default", described in English.
   q UserUsableGroups '{"default":"All-in-one: GPT + Claude + images + early access"}'
@@ -91,12 +91,21 @@ q() { printf "REPLACE INTO options (\`key\`, value) VALUES ('%s', '%s');\n" "$1"
   q console_setting.api_info "[{\"id\":1,\"route\":\"OpenAI-compatible\",\"url\":\"$CONSOLE_URL/v1\",\"description\":\"Base URL for OpenAI SDKs and most apps\",\"color\":\"blue\"},{\"id\":2,\"route\":\"Claude Code / Anthropic\",\"url\":\"$CONSOLE_URL\",\"description\":\"ANTHROPIC_BASE_URL, without /v1\",\"color\":\"orange\"}]"
 } > seed/demo-options.sql
 
+# Optional site-local SQL overlay (set LOCAL_OVERLAY_SQL=secrets/eu-ds41.sql in .env to fail closed on this host)
+OVERLAY_SQL="${LOCAL_OVERLAY_SQL:-}"
+[ -z "$OVERLAY_SQL" ] || test -s "$OVERLAY_SQL"
+
 docker stop cashu-demo-newapi >/dev/null
 {
   echo "SET FOREIGN_KEY_CHECKS=0; TRUNCATE channels; TRUNCATE abilities;"
   cat seed/channels.sql seed/options.sql seed/demo-options.sql english-logs.sql
   echo "SET FOREIGN_KEY_CHECKS=1;"
 } | docker exec -i "$DEMO" sh -c 'exec mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" newapi' 2>&1 | grep -v 'Using a password' || true
+if [ -n "$OVERLAY_SQL" ]; then
+  docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' < "$OVERLAY_SQL"
+elif [ -s secrets/eu-ds41.sql ]; then
+  docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' < secrets/eu-ds41.sql
+fi
 docker start cashu-demo-newapi >/dev/null
 
 docker exec "$DEMO" sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" newapi -N -e "select concat(count(*), \" channels (\", sum(status=1), \" enabled)\") from channels; select concat(count(*), \" abilities\") from abilities;"' 2>/dev/null
