@@ -118,11 +118,19 @@ export class FreeDesk {
   private shop: FreeShop;
   private state: () => { day?: string };
   private save: () => void;
-  constructor(cfg: FreeConfig, shop: FreeShop, state: () => { day?: string }, save: () => void) {
+  private log: (msg: string) => void;
+  constructor(
+    cfg: FreeConfig,
+    shop: FreeShop,
+    state: () => { day?: string },
+    save: () => void,
+    log: (msg: string) => void = (m) => console.log(m),
+  ) {
     this.cfg = cfg;
     this.shop = shop;
     this.state = state;
     this.save = save;
+    this.log = log;
   }
 
   /** The key to call new-api with, after today's reset. Throws when new-api can't be reached. */
@@ -134,7 +142,7 @@ export class FreeDesk {
         const { status } = await this.shop.resetFreeToken(this.token.id, this.cfg.budget, this.cfg.models);
         this.state().day = day;
         this.save();
-        console.log(`🆓 free chat: new day ${day}, budget ${this.cfg.budget}${status === 1 ? '' : ` (token status ${status}: off)`}`);
+        this.log(`🆓 free chat: new day ${day}, budget ${this.cfg.budget}${status === 1 ? '' : ` (token status ${status}: off)`}`);
       }
       return this.token.key;
     });

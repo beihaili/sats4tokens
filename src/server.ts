@@ -33,6 +33,7 @@
 // orders "notify" means: create the key in new-api or add the top-up to it, see keyshop.ts), auto top-up every
 // AUTO_TOPUP_EVERY_S (keys running low → their wallet pays a top-up over NWC, see autotopup.ts), stablecoin watcher
 // every 5s (each rail with waiting orders is scanned every 15s, read-only; see chain.ts / stable.ts).
+import crypto from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -180,6 +181,14 @@ function fits(amount: string, principal: string, bonus: number | undefined, left
   if (left === undefined) return Number(amount) < 100;
   return creditOf({ money: principal, bonus }) + POOL_RESERVE <= left;
 }
+const ADMIN_KEY_HASH = crypto.createHash('sha256').update(ADMIN_KEY).digest();
+
+function adminKeyMatch(candidate: string | null): boolean {
+  if (!candidate || !ADMIN_KEY) return false;
+  const a = crypto.createHash('sha256').update(candidate).digest();
+  return crypto.timingSafeEqual(a, ADMIN_KEY_HASH);
+}
+
 /** What the customer's browser may see. No proofs, no token, no notify internals. */
 function publicOrder(o: Order) {
   let returnUrl = '';
@@ -662,7 +671,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   if (p === '/admin/withdraw') {
     // the whole balance becomes one cashu token in DATA_DIR/withdrawals/ — always written to disk first,
     // so a reply lost on the way still leaves the money in the file
-    if (url.searchParams.get('key') !== ADMIN_KEY) return send(res, 403, 'forbidden', 'text/plain');
+    if (!adminKeyMatch(url.searchParams.get('key'))) return send(res, 403, 'forbidden', 'text/plain');
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
     try {
       const w = await gw.withdrawAsToken(path.join(DATA_DIR, 'withdrawals'));
@@ -673,7 +682,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   }
 
   if (p === '/admin') {
-    if (url.searchParams.get('key') !== ADMIN_KEY) return send(res, 403, 'forbidden', 'text/plain');
+    if (!adminKeyMatch(url.searchParams.get('key'))) return send(res, 403, 'forbidden', 'text/plain');
     const orders = ledger.data.orders.map(({ settle, apiKey, auto, ...o }) => ({
       ...o,
       settle: settle && { ...settle, token: undefined },
@@ -683,7 +692,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const pool = shop ? await within(5000, shop.pool()) : undefined;
     const pending = pendingMoney(ledger.data, Date.now());
     return send(res, 200, {
-      balance: gw.balance(), nextCounter: ledger.data.nextCounter, mint: gw.mintUrl, mintReady: gw.mintReady, mintError: gw.mintError, tokenOverHttp: TOKEN_OVER_HTTP, orders,
+      balance: gw.balance(), nextCounter: ledger.data.nextCounter, mint: gw.mintUrl, mintReady: gw.mintReady, mintError: gw.mintError ?? null, tokenOverHttp: TOKEN_OVER_HTTP, orders,
       fiat: fiat(), pool: pool && { ...pool, pending, reserve: POOL_RESERVE, alert: POOL_ALERT },
       funnel: funnel.report(ledger.data.orders, 14, Date.now()),
       methods: funnel.methods(ledger.data.orders, 14, Date.now()),

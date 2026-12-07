@@ -59,17 +59,20 @@ function fakeShop() {
 test('FreeDesk: token once, reset once per UTC day even with concurrent first messages, day saved', async () => {
   const shop = fakeShop();
   const state: { day?: string } = {};
+  const logs: string[] = [];
   let saves = 0;
-  const desk = new FreeDesk(freeFromEnv({ FREE_MODELS: 'cheap', FREE_BUDGET: '1' })!, shop, () => state, () => saves++);
+  const desk = new FreeDesk(freeFromEnv({ FREE_MODELS: 'cheap', FREE_BUDGET: '1' })!, shop, () => state, () => saves++, (m) => logs.push(m));
   const keys = await Promise.all([desk.ready(DAY1), desk.ready(DAY1), desk.ready(DAY1)]);
   assert.deepEqual(keys, ['sk-free', 'sk-free', 'sk-free']);
   assert.deepEqual(shop.calls, [`token ${FREE_TOKEN_NAME} cheap`, 'reset 9 1']);
   assert.equal(state.day, '2026-11-16');
   assert.equal(saves, 1);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /new day 2026-11-16, budget 1/);
   await desk.ready(DAY2);
   assert.deepEqual(shop.calls.slice(2), ['reset 9 1']);
   // a restart the same day: the saved day means no second budget
-  const again = new FreeDesk(desk.cfg, shop, () => state, () => saves++);
+  const again = new FreeDesk(desk.cfg, shop, () => state, () => saves++, (m) => logs.push(m));
   await again.ready(DAY2 + 3600_000);
   assert.deepEqual(shop.calls.slice(3), [`token ${FREE_TOKEN_NAME} cheap`]);
 });
@@ -79,7 +82,7 @@ test('FreeDesk: a failing reset is retried on the next message, spent day is per
   let fail = true;
   shop.resetFreeToken = async () => { if (fail) throw new Error('new-api down'); return { status: 1 }; };
   const state: { day?: string } = {};
-  const desk = new FreeDesk(freeFromEnv({ FREE_MODELS: 'cheap' })!, shop, () => state, () => {});
+  const desk = new FreeDesk(freeFromEnv({ FREE_MODELS: 'cheap' })!, shop, () => state, () => {}, () => {});
   await assert.rejects(desk.ready(DAY1), /down/);
   assert.equal(state.day, undefined);
   fail = false;

@@ -181,7 +181,8 @@ order's invoice is checked first.
 | `state` | `PENDING` (waiting for payment) · `SETTLING` (payment seen, ecash being minted) · `PAID` · `EXPIRED` |
 | `invoice` | bolt11 invoice, present only while `PENDING`/`SETTLING` and after one was created |
 | `mint` | the only mint whose Cashu tokens are accepted |
-| `tab` | the checkout's default tab (`ln` / `cashu`) |
+| `mintReady` | `true` when the Cashu mint passed startup/health checks; `false` in degraded mode (checkout defaults to stablecoins if configured) |
+| `tab` | the checkout's default tab (`ln` / `cashu` / `stable`) |
 | `lastError` | why the last payment attempt failed (e.g. a rejected token), if any |
 | `paid` | `via` = `lightning` / `cashu` / a stablecoin rail (`tron-usdt`, `base-usdc`, `solana-usdc`, …); `sats` received after mint fees; `fee` = mint fee absorbed. Stablecoins: `sats` 0, `amount` = USD received, `token`, `tx` |
 | `apiKey` | key orders, once `PAID` and the key is created. `baseUrl` is the endpoint to use |
@@ -202,7 +203,7 @@ Fields that don't apply are omitted (here: `invoice`, `lastError`, `keyError`). 
 Create the Lightning invoice (a NUT-04 mint quote) if the order doesn't have one yet, and return the order
 (as above, with `invoice`). Idempotent: an order that already has an invoice, or is no longer pending, is returned as is. The checkout
 calls this only when the ⚡ tab is opened, so orders paid with Cashu never create a quote. 400 `order expired`
-if the order expired before an invoice was created.
+if the order expired before an invoice was created; 503 if the mint is unreachable or in degraded mode.
 
 ### `GET /api/order/:id/qr.svg`
 
@@ -238,7 +239,7 @@ of our own. On success returns the order, now `PAID`. On failure 400 with a mess
 A `cashu:` prefix is accepted. Overpayment is kept (a token can't be split here).
 
 **Retries are safe.** Sending the same token again for the order it paid (or is paying) returns `200` and the
-order, and nothing happens twice. A different token for a paid order gets 400 `order is paid`.
+order, and nothing happens twice. A different token for a paid order gets 400 `order is paid`; 503 if the mint is not ready.
 
 ### `GET /api/order/:id/usage`
 
@@ -270,6 +271,25 @@ IPs or channels.
 | `GET /network` | upstream network: anonymized providers (A, B, …) and channels, routing per model, latest real calls (only if `UPSTREAMS_FILE` is set) |
 | `GET /admin.html#key=<ADMIN_KEY>` | operator page: balance, orders, withdraw |
 
+## Health
+
+### `GET /healthz`
+
+Unauthenticated readiness & degraded-mode check for reverse proxies, container healthchecks, and ops monitors:
+
+```json
+{
+  "status": "ok",
+  "degraded": false,
+  "mintReady": true,
+  "mintError": null,
+  "stableRails": 4,
+  "openOrders": { "pending": 0, "settling": 0, "paidWithoutDelivery": 0, "needsRefund": 0 }
+}
+```
+
+Always answers `200` while the HTTP gateway is serving. When the Cashu mint is down at startup or unreachable, `degraded` is `true`, `mintReady` is `false`, and `mintError` holds the last error while existing key pages, `/network`, and stablecoin rails remain available.
+
 ## Operator
 
 Both need `?key=<ADMIN_KEY>`; a wrong key gets `403 forbidden`.
@@ -277,7 +297,7 @@ Both need `?key=<ADMIN_KEY>`; a wrong key gets `403 forbidden`.
 ### `GET /admin?key=…`
 
 ```json
-{ "balance": 3476, "nextCounter": 120, "mint": "https://mint.example.com", "tokenOverHttp": false, "fiat": "eur",
+{ "balance": 3476, "nextCounter": 120, "mint": "https://mint.example.com", "mintReady": true, "mintError": null, "tokenOverHttp": false, "fiat": "eur",
   "pool": { "quota": 133.2, "owed": 21.5, "available": 111.7, "pending": 2, "reserve": 10, "alert": 30 },
   "orders": [ … ] }
 ```
