@@ -95,6 +95,31 @@ q() { printf "REPLACE INTO options (\`key\`, value) VALUES ('%s', '%s');\n" "$1"
 OVERLAY_SQL="${LOCAL_OVERLAY_SQL:-}"
 [ -z "$OVERLAY_SQL" ] || test -s "$OVERLAY_SQL"
 
+# Optional exclusions for the EU-local internal-status-probe group (set in server .env to keep upstream names out of the public repo)
+PROBE_EXCL_CH="0"
+PROBE_EXCL_C="0"
+if [ -n "${PROBE_EXCLUDE_CHANNEL_IDS:-}" ]; then
+  case ",${PROBE_EXCLUDE_CHANNEL_IDS}," in
+    *,,*|*[!0-9,]*)
+      echo "ERROR: invalid PROBE_EXCLUDE_CHANNEL_IDS (expected comma-separated integers)" >&2
+      exit 1
+      ;;
+  esac
+  PROBE_EXCL_CH="${PROBE_EXCL_CH} OR id IN (${PROBE_EXCLUDE_CHANNEL_IDS})"
+  PROBE_EXCL_C="${PROBE_EXCL_C} OR c.id IN (${PROBE_EXCLUDE_CHANNEL_IDS})"
+fi
+if [ -n "${PROBE_EXCLUDE_CLAUDE_NAME_SUBSTR:-}" ]; then
+  case "$PROBE_EXCLUDE_CLAUDE_NAME_SUBSTR" in
+    *[!a-zA-Z0-9.-]*)
+      echo "ERROR: invalid PROBE_EXCLUDE_CLAUDE_NAME_SUBSTR (expected [a-zA-Z0-9.-])" >&2
+      exit 1
+      ;;
+  esac
+  PROBE_EXCL_SUBSTR="$(printf '%s' "$PROBE_EXCLUDE_CLAUDE_NAME_SUBSTR" | tr '[:upper:]' '[:lower:]')"
+  PROBE_EXCL_CH="${PROBE_EXCL_CH} OR (LOWER(COALESCE(name, '')) LIKE '%${PROBE_EXCL_SUBSTR}%' AND LOWER(COALESCE(models, '')) LIKE '%claude%')"
+  PROBE_EXCL_C="${PROBE_EXCL_C} OR (LOWER(COALESCE(c.name, '')) LIKE '%${PROBE_EXCL_SUBSTR}%' AND LOWER(COALESCE(c.models, '')) LIKE '%claude%')"
+fi
+
 docker stop cashu-demo-newapi >/dev/null
 {
   echo "SET FOREIGN_KEY_CHECKS=0; TRUNCATE channels; TRUNCATE abilities;"
@@ -105,6 +130,58 @@ if [ -n "$OVERLAY_SQL" ]; then
   docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' < "$OVERLAY_SQL"
 elif [ -s secrets/eu-ds41.sql ]; then
   docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' < secrets/eu-ds41.sql
+fi
+
+# Derive EU-local internal-status-probe group independently of production (model-health.py depends on it).
+# Executed separately without `|| true` so any SQL error aborts before starting cashu-demo-newapi.
+docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' <<SQL
+START TRANSACTION;
+UPDATE options
+SET value = JSON_SET(value, '\$."internal-status-probe"', 1)
+WHERE \`key\` = 'GroupRatio';
+
+UPDATE channels
+SET \`group\` = CONCAT(\`group\`, ',internal-status-probe')
+WHERE status = 1
+  AND FIND_IN_SET('default', REPLACE(\`group\`, ' ', '')) > 0
+  AND FIND_IN_SET('internal-status-probe', REPLACE(\`group\`, ' ', '')) = 0
+  AND NOT (${PROBE_EXCL_CH});
+
+INSERT IGNORE INTO abilities (\`group\`, model, channel_id, enabled, priority, weight, tag)
+SELECT 'internal-status-probe', a.model, a.channel_id, a.enabled, a.priority, a.weight, a.tag
+FROM abilities a
+JOIN channels c ON c.id = a.channel_id
+WHERE a.\`group\` = 'default'
+  AND a.enabled = 1
+  AND c.status = 1
+  AND FIND_IN_SET('default', REPLACE(c.\`group\`, ' ', '')) > 0
+  AND FIND_IN_SET('internal-status-probe', REPLACE(c.\`group\`, ' ', '')) > 0
+  AND NOT (${PROBE_EXCL_C});
+COMMIT;
+SQL
+
+# Fail-closed gate: verify internal-status-probe exists in GroupRatio, has enabled abilities, and excludes blocked channels.
+PROBE_CHECK="$(docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi -N -B' <<SQL
+SELECT CONCAT(
+  COALESCE((SELECT JSON_CONTAINS_PATH(value, 'one', '\$."internal-status-probe"') FROM options WHERE \`key\` = 'GroupRatio' LIMIT 1), 0),
+  ':',
+  (SELECT COUNT(*) FROM abilities WHERE \`group\` = 'internal-status-probe' AND enabled = 1),
+  ':',
+  (SELECT COUNT(*) FROM abilities a JOIN channels c ON c.id = a.channel_id WHERE a.\`group\` = 'internal-status-probe' AND a.enabled = 1 AND (${PROBE_EXCL_C}))
+);
+SQL
+)"
+PROBE_RATIO_OK="${PROBE_CHECK%%:*}"
+PROBE_REST="${PROBE_CHECK#*:}"
+PROBE_ABILITY_COUNT="${PROBE_REST%%:*}"
+PROBE_EXCL_COUNT="${PROBE_REST#*:}"
+case "$PROBE_ABILITY_COUNT" in
+  ''|*[!0-9]*) PROBE_ABILITY_OK=0 ;;
+  *) [ "$PROBE_ABILITY_COUNT" -gt 0 ] && PROBE_ABILITY_OK=1 || PROBE_ABILITY_OK=0 ;;
+esac
+if [ "$PROBE_RATIO_OK" != "1" ] || [ "$PROBE_ABILITY_OK" != "1" ] || [ "$PROBE_EXCL_COUNT" != "0" ]; then
+  echo "ERROR: internal-status-probe derivation check failed (GroupRatio_has_key=${PROBE_RATIO_OK:-missing}, enabled_abilities=${PROBE_ABILITY_COUNT:-missing}, excluded_abilities=${PROBE_EXCL_COUNT:-missing}); refusing to start cashu-demo-newapi" >&2
+  exit 1
 fi
 docker start cashu-demo-newapi >/dev/null
 
