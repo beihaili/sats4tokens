@@ -8,6 +8,8 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let shownInvoice = '';
 let payError = '';
+let invoiceError = '';
+let requestingInvoice = false;
 let redirectTimer = 0;
 let liveApiKey = '';
 let lastOrder = null;
@@ -117,9 +119,21 @@ function render(o) {
     if (!$('#btc-qr').getAttribute('src')) $('#btc-qr').src = '/api/order/' + id + '/bitcoin.svg';
   }
   if (!tabShown) showTab((location.hash === '#bitcoin' && (o.bitcoinEnabled || o.bitcoin)) || (!location.hash && o.bitcoin) ? 'bitcoin' : location.hash === '#cashu' && o.cashuEnabled !== false ? 'cashu' : location.hash === '#ln' ? 'ln' : location.hash === '#stable' && o.rails?.length ? 'stable' : o.tab);
-  $('#tab-ln').classList.toggle('loading', !o.invoice);
+  const hasInvoice = Boolean(o.invoice);
+  const lnErr = hasInvoice ? '' : (invoiceError || (o.mintReady === false ? 'Lightning invoices are temporarily unavailable while the mint reconnects.' : ''));
+  $('#tab-ln').classList.toggle('loading', !hasInvoice && !lnErr);
+  $('#ln-loading').hidden = hasInvoice || Boolean(lnErr);
+  $('#ln-invoice-box').hidden = !hasInvoice;
+  $('#ln-fallback').hidden = !lnErr;
+  if (lnErr) {
+    $('#ln-err-msg').textContent = lnErr;
+    const toStable = $('#ln-to-stable');
+    toStable.hidden = !o.rails?.length;
+    toStable.textContent = o.cashuEnabled === false ? 'Pay with USDC instead →' : 'Pay with USDT / USDC instead →';
+  }
   if (o.invoice && o.invoice !== shownInvoice) {
     shownInvoice = o.invoice;
+    invoiceError = '';
     $('#qr').src = `/api/order/${id}/qr.svg`;
     $('#ln-link').href = 'lightning:' + o.invoice;
     $('#invoice').value = o.invoice;
@@ -194,6 +208,27 @@ async function requestAddress() {
 }
 let invoiceAsked = false;
 let tabShown = false;
+async function requestInvoice(force = false) {
+  if (requestingInvoice || shownInvoice) return;
+  if (invoiceAsked && !force) return;
+  invoiceAsked = true;
+  requestingInvoice = true;
+  invoiceError = '';
+  if (lastOrder) render(lastOrder);
+  try {
+    const r = await fetch(`/api/order/${id}/invoice`, { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Lightning invoice unavailable (HTTP ${r.status})`);
+    render(j);
+    lastOrder = j;
+  } catch (e) {
+    invoiceError = e.message || 'Lightning invoice temporarily unavailable.';
+    if (lastOrder) render(lastOrder);
+  } finally {
+    requestingInvoice = false;
+    void poll();
+  }
+}
 function showTab(tab) {
   tabShown = true;
   document.querySelectorAll('.tabs button').forEach((x) => {
@@ -207,11 +242,10 @@ function showTab(tab) {
   $('#tab-cashu').hidden = tab !== 'cashu';
   $('#tab-stable').hidden = tab !== 'stable';
   if (tab !== 'cashu') stopScan();
-  if (tab === 'ln' && !invoiceAsked) {
-    invoiceAsked = true;
-    fetch(`/api/order/${id}/invoice`, { method: 'POST' }).then(poll);
-  }
+  if (tab === 'ln') void requestInvoice(false);
 }
+$('#ln-retry').addEventListener('click', () => void requestInvoice(true));
+$('#ln-to-stable').addEventListener('click', () => showTab('stable'));
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 $('#btc-copy-address').addEventListener('click', (e) => void copyWithFeedback($('#btc-address'), e.currentTarget));
 $('#btc-copy-amount').addEventListener('click', (e) => void copyWithFeedback($('#btc-amount'), e.currentTarget));

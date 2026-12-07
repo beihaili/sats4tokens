@@ -106,7 +106,8 @@ const ledger = new Ledger(path.join(DATA_DIR, 'ledger.json'));
 const FREE = freeFromEnv(process.env);
 const freeDesk = shop && FREE ? new FreeDesk(FREE, shop, () => (ledger.data.free ??= {}), () => ledger.save()) : undefined;
 const visitors = FREE ? new VisitorCounts(FREE.perDay) : undefined;
-const gw = await Gateway.open(ledger, MINT_URL, loadSeed(DATA_DIR));
+const MINT_ALLOW_DEGRADED = process.env.MINT_ALLOW_DEGRADED !== '0' && (RAILS.length > 0 || !!bitcoin || !!shop);
+const gw = await Gateway.open(ledger, MINT_URL, loadSeed(DATA_DIR), { allowDegraded: MINT_ALLOW_DEGRADED });
 // homepage views per day and ref, joined with the ledger's orders on the admin page (written every minute)
 const funnel = new Funnel(path.join(DATA_DIR, 'funnel.json'));
 // Trial keys for bitcoin holders (optional, PROOF_SNAPSHOT_HEIGHT turns it on; needs the key shop): sign a message with
@@ -189,6 +190,10 @@ function publicOrder(o: Order) {
     for (const [k, v] of Object.entries(signed(notifyParams(o), merchantKey(MERCHANTS, o)))) u.searchParams.set(k, v);
     returnUrl = u.toString();
   }
+  const rails = RAILS.filter(r => !relayCheckout(o) || relayRails.includes(r.id)).map((r) => ({ id: r.id, token: r.token, net: r.netName }));
+  const defaultTab = relayCheckout(o)
+    ? (o.type === 'usdc' ? 'stable' : (!gw.mintReady && !o.quote && rails.length ? 'stable' : 'ln'))
+    : (!gw.mintReady && !o.quote && rails.length ? 'stable' : CHECKOUT_TAB);
   return {
     id: o.id,
     name: o.name,
@@ -201,7 +206,8 @@ function publicOrder(o: Order) {
     state: o.state,
     invoice: o.state === 'PENDING' || o.state === 'SETTLING' ? o.quote?.request : undefined,
     mint: gw.mintUrl,
-    tab: relayCheckout(o) ? (o.type === 'usdc' ? 'stable' : 'ln') : CHECKOUT_TAB,
+    mintReady: gw.mintReady,
+    tab: defaultTab,
     cashuEnabled: !relayCheckout(o),
     expiresAt: o.expiresAt,
     lastError: o.lastError,
@@ -219,7 +225,7 @@ function publicOrder(o: Order) {
     // the stablecoin tab: networks on offer (only those with an address), and this order's quotes / payments
     bitcoinEnabled: !relayCheckout(o) && !!bitcoin && o.sats >= 330,
     bitcoin: o.bitcoin,
-    rails: RAILS.filter(r => !relayCheckout(o) || relayRails.includes(r.id)).map((r) => ({ id: r.id, token: r.token, net: r.netName })),
+    rails,
     stable: publicStable(o, RAILS),
   };
 }
@@ -497,6 +503,23 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   if (p === '/api/key') return keyInfo(req, res);
   if (p === '/api/free') return freeInfo(req, res);
   if (p === '/api/free/chat') return freeChat(req, res);
+  if (p === '/healthz') {
+    const now = Date.now();
+    const orders = ledger.data.orders;
+    const pending = orders.filter((o) => o.state === 'PENDING' && o.expiresAt > now).length;
+    const settling = orders.filter((o) => o.state === 'SETTLING').length;
+    const paidWithoutDelivery = orders.filter((o) => o.state === 'PAID' && !o.notify.done).length;
+    const needsRefund = orders.filter((o) => !!o.topup?.needsRefund).length;
+    return send(res, 200, {
+      status: 'ok',
+      degraded: !gw.mintReady,
+      mintReady: gw.mintReady,
+      mintError: gw.mintError ?? null,
+      stableRails: RAILS.length,
+      openOrders: { pending, settling, paidWithoutDelivery, needsRefund },
+    });
+  }
+
   if (p === '/api/proof' || p.startsWith('/api/proof/')) return proof(req, res, p);
   if (p === '/api/shop') {
     // sats: today's price of each amount, for the buy buttons (an order locks its own price when it's made)
@@ -621,7 +644,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       try {
         return send(res, 200, publicOrder(await gw.ensureQuote(o.id)));
       } catch (e) {
-        return send(res, 400, { error: (e as Error).message });
+        const msg = (e as Error).message;
+        return send(res, !gw.mintReady || /temporarily unavailable|fetch failed|timed? ?out|404|502|503|429/i.test(msg) ? 503 : 400, { error: msg });
       }
     }
     if (relayCheckout(o)) return send(res, 400, { error: 'Cashu unavailable for this order' });
@@ -630,7 +654,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       const paid = await gw.payWithToken(o.id, String(token ?? ''));
       return send(res, 200, publicOrder(paid));
     } catch (e) {
-      return send(res, 400, { error: (e as Error).message });
+      const msg = (e as Error).message;
+      return send(res, !gw.mintReady ? 503 : 400, { error: msg });
     }
   }
 
@@ -658,7 +683,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const pool = shop ? await within(5000, shop.pool()) : undefined;
     const pending = pendingMoney(ledger.data, Date.now());
     return send(res, 200, {
-      balance: gw.balance(), nextCounter: ledger.data.nextCounter, mint: gw.mintUrl, tokenOverHttp: TOKEN_OVER_HTTP, orders,
+      balance: gw.balance(), nextCounter: ledger.data.nextCounter, mint: gw.mintUrl, mintReady: gw.mintReady, mintError: gw.mintError, tokenOverHttp: TOKEN_OVER_HTTP, orders,
       fiat: fiat(), pool: pool && { ...pool, pending, reserve: POOL_RESERVE, alert: POOL_ALERT },
       funnel: funnel.report(ledger.data.orders, 14, Date.now()),
       methods: funnel.methods(ledger.data.orders, 14, Date.now()),
@@ -839,5 +864,5 @@ http
     });
   })
   .listen(PORT, () => {
-    console.log(`gateway on http://127.0.0.1:${PORT}  pid=${PID}  mint=${gw.mintUrl}  balance=${gw.balance()} sat  keyshop=${shop ? shop.url : 'off'}  network=${network ? network.file : 'off'}  stable=${RAILS.map((r) => r.id).join(',') || 'off'}`);
+    console.log(`gateway on http://127.0.0.1:${PORT}  pid=${PID}  mint=${gw.mintUrl}${gw.mintReady ? '' : ' (degraded)'}  balance=${gw.balance()} sat  keyshop=${shop ? shop.url : 'off'}  network=${network ? network.file : 'off'}  stable=${RAILS.map((r) => r.id).join(',') || 'off'}`);
   });

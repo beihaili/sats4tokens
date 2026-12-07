@@ -282,3 +282,9 @@ Multi-merchant account top-ups: `src/merchants.ts`, `EPAY_MERCHANTS` (secret JSO
 URLs, independent signing keys, per-order fiat; shared ledger prevents cross-site transfer reuse.
 Types lightning/usdc restrict account checkout to Lightning + Base/Solana native USDC.
 `STABLE_BASE_FINALIZED=1` fails closed unless the RPC supplies finalized block height.
+
+Ops hardening & degraded Mint mode (2026-12-07):
+- **Mint degraded startup (`src/gateway.ts`, `src/server.ts`)**: `Gateway.open(..., { allowDegraded })` (on by default in `server.ts` when alternative rails/shop exist unless `MINT_ALLOW_DEGRADED=0`) allows starting if the third-party mint is temporarily unreachable, keeping web UI, `/api/models`, `/admin`, and stablecoin/BTC rails online while retrying `loadMint()` + NUT-04/07/09 verification every 15s→5m (still never accepts a mint missing NUT-04/07/09).
+- **Read-only health endpoint (`GET /healthz`)**: returns `{ status: 'ok', degraded, mintReady, mintError, stableRails, openOrders }` with zero secrets.
+- **Checkout Lightning fallback (`web/checkout.html`, `web/checkout.js?v=20261207`)**: surfaces `/api/order/:id/invoice` failures cleanly with Retry + one-click switch to USDT/USDC instead of spinning forever; auto-defaults to `stable` tab when `mintReady === false`.
+- **EU ops guard & observer (`deploy/demo/eu-change-guard.sh`, `deploy/demo/eu-ops-check.py`)**: pre-flight zero-inflight + Mint NUT-06 gate, rollback image tag, routing DB snapshot, deployment SHA-256 diff, and read-only checks for `/healthz`, Mint NUTs, keyshop PAT expiry, `compare.ts` freshness, backup wiring, and catalog drift.

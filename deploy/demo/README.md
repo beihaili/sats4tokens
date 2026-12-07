@@ -65,6 +65,9 @@ cd /opt/cashu-epay-demo
 ./sync-channels.sh                  # re-copy channels + pricing from production (restarts demo new-api only)
 ./export-upstreams.sh               # refresh public/upstreams.json for /network (anonymized; sync-channels.sh runs it too)
 ./patch-console.py                  # re-patch the console frontend (after an image change); reloads the console nginx
+./eu-change-guard.sh begin <id> "<summary>"  # zero-inflight & Mint pre-flight gate, rollback tag + DB/hash snapshot
+./eu-change-guard.sh finish <id>             # post-change /healthz, /api/status, health.sh & SHA-256 diff
+python3 ./eu-ops-check.py                    # read-only observer: /healthz, Mint NUTs, PAT expiry, compare freshness, catalog drift
 docker compose logs -f gateway      # watch ⚡ / 🥜 / 📨 events live during the demo
 docker compose ps
 cat secrets/demo-accounts.txt

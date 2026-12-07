@@ -48,6 +48,8 @@ const WS_RETRY_MS = 30_000; // after a subscription error, wait this long before
 const POLL_LATE_MS = 120_000; // expired order, waiting for a late invoice payment
 const WATCH_MS = 20_000;
 const MINT_BACKOFF_MAX_MS = 60_000; // mint unreachable / 429: pause all polling, doubling from 5s up to this
+const MINT_INIT_BACKOFF_BASE_MS = 15_000;
+const MINT_INIT_BACKOFF_MAX_MS = 300_000; // degraded startup: retry loadMint() every 15s→5m until NUT-04/07/09 pass
 const normUrl = (u: string): string => u.replace(/\/+$/, '');
 /** Reject if `p` hasn't settled after `ms` (a hung WebSocket handshake must not stall the watcher). */
 const withTimeout = <T>(ms: number, p: Promise<T>): Promise<T> =>
@@ -87,10 +89,19 @@ export function mintProblems(info: Pick<MintInfo, 'isSupported'>): string[] {
   return problems;
 }
 
+export interface GatewayOpenOptions {
+  /** Allow starting when the mint is temporarily unreachable so other payment rails keep working. */
+  allowDegraded?: boolean;
+  /** Test seam for constructing the Cashu wallet without live network calls. */
+  createWallet?: (mintUrl: string, seed: Uint8Array) => Wallet;
+}
+
 export class Gateway {
   ledger: Ledger;
   wallet: Wallet;
   mintUrl: string;
+  mintReady: boolean;
+  mintError?: string;
   private queue: Promise<unknown> = Promise.resolve();
   private nextPoll = new Map<string, number>(); // order id → earliest next quote check
   private watched = new Map<string, number>(); // order id → last time its checkout page asked for status
@@ -99,19 +110,68 @@ export class Gateway {
   private wsRetryAt = 0;
   private mintDownUntil = 0;
   private mintFailures = 0;
+  private mintInitRetryAt = 0;
+  private mintInitFailures = 0;
+  private makeWallet: () => Wallet;
 
-  private constructor(ledger: Ledger, wallet: Wallet, mintUrl: string) {
+  private constructor(ledger: Ledger, wallet: Wallet, mintUrl: string, makeWallet: () => Wallet, mintReady: boolean, mintError?: string) {
     this.ledger = ledger;
     this.wallet = wallet;
     this.mintUrl = mintUrl;
+    this.makeWallet = makeWallet;
+    this.mintReady = mintReady;
+    this.mintError = mintError;
+    if (!mintReady) this.mintInitRetryAt = Date.now() + MINT_INIT_BACKOFF_BASE_MS;
   }
 
-  static async open(ledger: Ledger, mintUrl: string, seed: Uint8Array): Promise<Gateway> {
-    const wallet = new Wallet(mintUrl, { unit: 'sat', bip39seed: seed });
+  private static async verifyMint(wallet: Wallet, mintUrl: string): Promise<void> {
     await wallet.loadMint();
     const problems = mintProblems(wallet.getMintInfo());
     if (problems.length) throw new Error(`mint ${mintUrl} can't be used: ${problems.join('; ')}`);
-    return new Gateway(ledger, wallet, normUrl(mintUrl));
+  }
+
+  static async open(ledger: Ledger, mintUrl: string, seed: Uint8Array, opts?: GatewayOpenOptions): Promise<Gateway> {
+    const makeWallet = () => (opts?.createWallet ? opts.createWallet(mintUrl, seed) : new Wallet(mintUrl, { unit: 'sat', bip39seed: seed }));
+    const wallet = makeWallet();
+    const normalized = normUrl(mintUrl);
+    try {
+      await Gateway.verifyMint(wallet, mintUrl);
+      return new Gateway(ledger, wallet, normalized, makeWallet, true);
+    } catch (e) {
+      if (!opts?.allowDegraded) throw e;
+      const msg = (e as Error).message || String(e);
+      console.warn(`⚠️ mint ${normalized} unavailable at startup (${msg}) — starting in degraded mode (Lightning/Cashu paused; other rails stay online)`);
+      return new Gateway(ledger, wallet, normalized, makeWallet, false, msg);
+    }
+  }
+
+  /** Attempt to initialize and verify the mint when running in degraded mode. */
+  async tryReconnectMint(now = Date.now()): Promise<boolean> {
+    if (this.mintReady) return true;
+    try {
+      const nextWallet = this.makeWallet();
+      await Gateway.verifyMint(nextWallet, this.mintUrl);
+      this.wallet = nextWallet;
+      this.mintReady = true;
+      this.mintError = undefined;
+      this.mintInitFailures = 0;
+      this.mintInitRetryAt = 0;
+      console.log(`✅ mint ${this.mintUrl} connected and verified (NUT-04/07/09); Lightning/Cashu resumed`);
+      return true;
+    } catch (e) {
+      const msg = (e as Error).message || String(e);
+      this.mintError = msg;
+      const wait = Math.min(MINT_INIT_BACKOFF_MAX_MS, MINT_INIT_BACKOFF_BASE_MS * 2 ** this.mintInitFailures++);
+      this.mintInitRetryAt = now + wait;
+      console.warn(`⚠️ mint ${this.mintUrl} still unavailable (${msg}) — retrying in ${Math.round(wait / 1000)}s`);
+      return false;
+    }
+  }
+
+  private requireMintReady(): void {
+    if (!this.mintReady) {
+      throw new Error('Lightning and Cashu are temporarily unavailable while the mint reconnects. Please pay with USDT/USDC or retry shortly.');
+    }
   }
 
   /** Every wallet/ledger mutation runs through here, one at a time (counter ranges must not interleave). */
@@ -137,6 +197,7 @@ export class Gateway {
       if (!order) throw new Error('unknown order');
       if (order.quote || order.state !== 'PENDING') return order;
       if (Date.now() > order.expiresAt) throw new Error('order expired');
+      this.requireMintReady();
       const q = await this.wallet.createMintQuoteBolt11(order.sats, `order ${order.id}`);
       order.quote = { id: q.quote, request: q.request };
       this.ledger.save();
@@ -222,6 +283,7 @@ export class Gateway {
       const order = this.ledger.order(orderId);
       if (!order) throw new Error('unknown order');
       if (isTokenRetry(order, token)) return order; // same token again (client retry): same 200, nothing new happens
+      this.requireMintReady();
       const t = this.checkToken(order, token);
       const states = await this.wallet.checkProofsStates(t.proofs);
       if (states.some((s) => s.state !== 'UNSPENT')) throw new Error('token already spent');
@@ -303,17 +365,21 @@ export class Gateway {
    */
   tick(): Promise<void> {
     return this.serial(async () => {
+      const now = Date.now();
+      for (const o of this.ledger.data.orders) {
+        // no invoice → nothing to ask the mint; expire even if the mint is temporarily unavailable
+        if (o.state === 'PENDING' && !o.quote && now > o.expiresAt) {
+          o.state = 'EXPIRED';
+          this.ledger.save();
+        }
+      }
+      if (!this.mintReady) {
+        if (now < this.mintInitRetryAt) return;
+        if (!(await this.tryReconnectMint(now))) return;
+      }
       if (Date.now() < this.mintDownUntil) return; // mint unreachable or rate-limiting us: back off
       try {
         for (const o of this.ledger.data.orders) if (o.state === 'SETTLING') await this.tryMint(o, () => this.recover(o));
-        const now = Date.now();
-        for (const o of this.ledger.data.orders) {
-          // no invoice → nothing to ask the mint; just expire it
-          if (o.state === 'PENDING' && !o.quote && now > o.expiresAt) {
-            o.state = 'EXPIRED';
-            this.ledger.save();
-          }
-        }
         await this.syncSubscriptions();
         if (now - this.lastQuoteCheck < QUOTE_GAP_MS) return;
         const due = this.ledger.data.orders
