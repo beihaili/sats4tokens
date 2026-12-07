@@ -126,13 +126,8 @@ docker stop cashu-demo-newapi >/dev/null
   cat seed/channels.sql seed/options.sql seed/demo-options.sql english-logs.sql
   echo "SET FOREIGN_KEY_CHECKS=1;"
 } | docker exec -i "$DEMO" sh -c 'exec mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" newapi' 2>&1 | grep -v 'Using a password' || true
-if [ -n "$OVERLAY_SQL" ]; then
-  docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' < "$OVERLAY_SQL"
-elif [ -s secrets/eu-ds41.sql ]; then
-  docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' < secrets/eu-ds41.sql
-fi
-
 # Derive EU-local internal-status-probe group independently of production (model-health.py depends on it).
+# Runs BEFORE site-local overlays (e.g. eu-ds41.sql) so overlay-only models keep their exact enable_groups contract.
 # Executed separately without `|| true` so any SQL error aborts before starting cashu-demo-newapi.
 docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' <<SQL
 START TRANSACTION;
@@ -159,6 +154,12 @@ WHERE a.\`group\` = 'default'
   AND NOT (${PROBE_EXCL_C});
 COMMIT;
 SQL
+
+if [ -n "$OVERLAY_SQL" ]; then
+  docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' < "$OVERLAY_SQL"
+elif [ -s secrets/eu-ds41.sql ]; then
+  docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi' < secrets/eu-ds41.sql
+fi
 
 # Fail-closed gate: verify internal-status-probe exists in GroupRatio, has enabled abilities, and excludes blocked channels.
 PROBE_CHECK="$(docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi -N -B' <<SQL
