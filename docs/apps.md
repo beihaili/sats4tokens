@@ -1,0 +1,373 @@
+# App & Model Setup Guide (English)
+
+> **Language:** **English** · [中文版 (Chinese)](apps.zh.md)  
+> **Interactive web version:** Open `/guide` (English) or `/guide/zh` (中文) on your deployment to prefill your API key locally and copy live model configs with one click.
+
+One prepaid API key works across every model and every major AI client — no account, no KYC, no separate vendor keys. Examples below use the neutral default domain `https://relayups.example`; replace it with your deployment's `PUBLIC_DOMAIN` / `API_BASE_URL` (shown on your `/pay/…` key page).
+
+---
+
+## 1. Start Here: Pick the Right Base URL
+
+This is the single most common setup mistake:
+
+| Client protocol | Base URL | Used by |
+|---|---|---|
+| **Anthropic / Claude native** | `https://relayups.example` (**NO `/v1`**) | Claude Desktop, Claude Code, CC Switch (`Claude` / `Claude Desktop` tabs), OpenClaw (`anthropic-messages`), Cline (`Anthropic`), Anthropic Python/Node SDKs |
+| **OpenAI-compatible & Codex** | `https://relayups.example/v1` (**WITH `/v1`**) | Codex CLI & Desktop, DeepSeek / Gemini / Kimi / GLM / Grok / Qwen, CC Switch (`Codex` tab), Cursor, Cline (`OpenAI Compatible`), OpenCode, OpenClaw (`openai-completions`), Chatbox, Cherry Studio, Open WebUI, OpenAI SDKs, Images API |
+
+Never paste a specific endpoint path (like `/v1/responses` or `/v1/chat/completions`) into a **Base URL** field.
+
+---
+
+## 2. Claude Desktop (GUI App · macOS & Windows)
+
+**Important distinction:** Claude Desktop (the GUI app with Chat / Code / Cowork) and Claude Code (the terminal CLI) use **separate** configs. In CC Switch, **Claude Desktop** and terminal **Claude** are two distinct sidebar tabs and do not share providers.
+
+### Option A: Configure via CC Switch (recommended)
+
+1. Install [Claude Desktop](https://claude.ai/download) and [CC Switch](https://ccswitch.io/) (v4.0.48+).
+2. Open CC Switch and select **Claude Desktop** in the left sidebar (desktop icon — not terminal *Claude*).
+3. Click **Add Provider** and enter:
+   - **Provider name:** `RelayUPS` (or any label you recognize)
+   - **Base URL:** `https://relayups.example` (**no `/v1`**)
+   - **API Key:** your `sk-…` key
+   - **Models:** `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` (use live model IDs from `/buy#s1`)
+4. Do **not** append `[1m]` to model names — standard IDs use CC Switch **Direct** mode so CC Switch does not need to stay running in the background.
+5. Save and enable the provider.
+
+> **Critical step — fully quit and reopen Claude Desktop:** Clicking the window close button (`×`) only hides Claude Desktop in the background and will **not** reload the provider.
+> - **macOS:** Focus Claude Desktop and press `⌘Q` (or **Claude → Quit Claude**), then relaunch.
+> - **Windows:** Right-click the Claude icon in the bottom-right system tray → **Quit**, then relaunch.
+
+*(Already configured terminal Claude Code in CC Switch? Open the **Claude Desktop** tab and click **Import from Claude Code**.)*
+
+### Option B: Built-in Developer Mode (no CC Switch)
+
+1. In Claude Desktop's menu bar, go to **Help → Troubleshooting → Enable Developer Mode**.
+2. Open **Developer → Configure Third-Party Inference**.
+3. Enter Base URL `https://relayups.example` (no `/v1`) and your `sk-…` API key.
+4. Save, then fully quit (`⌘Q` / system tray Quit) and relaunch Claude Desktop.
+
+---
+
+## 3. Claude Code (Terminal CLI & VS Code)
+
+Install Claude Code if you haven't already:
+
+```sh
+npm install -g @anthropic-ai/claude-code
+```
+
+### Quick start (macOS / Linux — Bash / Zsh)
+
+```sh
+export ANTHROPIC_BASE_URL="https://relayups.example"
+export ANTHROPIC_AUTH_TOKEN="sk-your-key"
+export ANTHROPIC_MODEL="claude-sonnet-5-5"
+export ANTHROPIC_DEFAULT_SONNET_MODEL="claude-sonnet-5-5"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="claude-haiku-5-5"
+export CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+claude
+```
+
+### Quick start (Windows PowerShell)
+
+```powershell
+$env:ANTHROPIC_BASE_URL = 'https://relayups.example'
+$env:ANTHROPIC_AUTH_TOKEN = 'sk-your-key'
+$env:ANTHROPIC_MODEL = 'claude-sonnet-5-5'
+$env:ANTHROPIC_DEFAULT_SONNET_MODEL = 'claude-sonnet-5-5'
+$env:ANTHROPIC_DEFAULT_HAIKU_MODEL = 'claude-haiku-5-5'
+$env:CLAUDE_CODE_MAX_OUTPUT_TOKENS = '4096'
+$env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+claude
+```
+
+### Persistent config (`~/.claude/settings.json`)
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://relayups.example",
+    "ANTHROPIC_AUTH_TOKEN": "sk-your-key",
+    "ANTHROPIC_MODEL": "claude-sonnet-5-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-5-5",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  }
+}
+```
+
+**Why these flags matter:**
+- Keep `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096` on small prepaid keys ($0.25–$1): the relay reserves quota for max output tokens upfront, so uncapped defaults can fail with `403 insufficient quota` before the first turn.
+- Setting `ANTHROPIC_DEFAULT_HAIKU_MODEL` routes titles, summaries, and lightweight checks to Haiku instead of your main model.
+- Verify with plain `claude` — do **not** run `claude --bare` (which ignores custom settings).
+
+---
+
+## 4. Codex CLI & Codex Desktop (OpenAI Responses API)
+
+Codex requires `wire_api = "responses"` and a Base URL **ending with `/v1`**.
+
+### `~/.codex/config.toml`
+
+```toml
+model_provider = "relayups"
+model = "gpt-6-astra"
+review_model = "gpt-6-astra"
+model_reasoning_effort = "high"
+disable_response_storage = true
+
+[model_providers.relayups]
+name = "RelayUPS"
+base_url = "https://relayups.example/v1"
+env_key = "RELAYUPS_API_KEY"
+wire_api = "responses"
+```
+
+Then run:
+
+```sh
+export RELAYUPS_API_KEY="sk-your-key"
+codex -c model_provider=relayups -m gpt-6-astra
+```
+
+### CC Switch (`Codex` tab)
+
+- **Base URL:** `https://relayups.example/v1` (must include `/v1`)
+- **API Format:** `OpenAI Responses`
+- **Default Model:** `gpt-6-astra` (or `gpt-6.1-sol`)
+- **Needs Local Routing:** `Off`
+
+After changing providers, fully quit and reopen Codex Desktop, then start a **new** task. Note: GPT Sol/Terra/Astra models switch to long-context pricing above `272,000` input tokens per call — start a fresh thread before crossing that threshold.
+
+---
+
+## 5. DeepSeek, Gemini, Kimi, GLM, Grok & Qwen
+
+**One key works for all models.** You do not need separate DeepSeek, Google, Moonshot, Zhipu, or xAI accounts or API keys. Every non-Claude model uses the **OpenAI-compatible endpoint with `/v1`** (`https://relayups.example/v1`).
+
+Common model IDs (check `/buy#s1` for your deployment's live catalog):
+- **DeepSeek:** `deepseek-flash`, `deepseek-v4-pro`
+- **Gemini:** `gemini-3.1-pro`, `gemini-3.5-flash`
+- **Kimi:** `kimi-k3`
+- **GLM:** `glm-5.3`
+- **Grok:** `grok-4.7`
+- **Qwen:** `qwen3.8-max`
+
+### GUI Chat & Coding Apps (Chatbox, Cherry Studio, Open WebUI, Cline, Roo Code, Cursor)
+
+Choose **OpenAI Compatible** as the provider type (even for DeepSeek, Gemini, Kimi, GLM, or Grok — avoid built-in presets with hardcoded vendor URLs unless they allow overriding Base URL):
+
+```text
+Provider Type: OpenAI Compatible
+Base URL:      https://relayups.example/v1
+API Key:       sk-your-key
+Model:         deepseek-flash
+```
+
+### curl (DeepSeek / any OpenAI-compatible model)
+
+```sh
+curl https://relayups.example/v1/chat/completions \
+  -H "Authorization: Bearer sk-your-key" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"Reply OK only"}],"max_tokens":32}'
+```
+
+### Python (`openai` SDK)
+
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://relayups.example/v1",
+    api_key="sk-your-key",
+    timeout=120.0,
+)
+
+res = client.chat.completions.create(
+    model="deepseek-flash",  # or deepseek-v4-pro, gemini-3.1-pro, kimi-k3, glm-5.3, grok-4.7
+    messages=[{"role": "user", "content": "Explain Bitcoin ecash in 2 sentences."}],
+)
+print(res.choices[0].message.content)
+```
+
+### Node.js / TypeScript (`openai` SDK)
+
+```js
+import OpenAI from "openai";
+
+const client = new OpenAI({
+  baseURL: "https://relayups.example/v1",
+  apiKey: "sk-your-key",
+  timeout: 120_000,
+});
+
+const res = await client.chat.completions.create({
+  model: "deepseek-flash",
+  messages: [{ role: "user", content: "Reply OK only" }],
+});
+console.log(res.choices[0].message.content);
+```
+
+> **Reasoning model tip:** For DeepSeek Pro / Grok Reasoning and other deep-reasoning models, set client timeouts to `>= 120s` so long thinking chains don't time out.
+
+---
+
+## 6. CC Switch (Multi-App & Priority-2 Failover UPS)
+
+Keep your primary subscription at Priority 1 and add your never-expiring prepaid key at **Priority 2** so coding agents seamlessly fail over on `429`, `500`, `502`, `503`, or `529`:
+
+```json
+{
+  "name": "RelayUPS UPS (Eco ~50% Off)",
+  "category": "claude",
+  "priority": 2,
+  "role": "failover",
+  "failoverOn": [429, 500, 502, 503, 529],
+  "settingsConfig": {
+    "env": {
+      "ANTHROPIC_BASE_URL": "https://relayups.example",
+      "ANTHROPIC_AUTH_TOKEN": "sk-your-key",
+      "ANTHROPIC_MODEL": "claude-sonnet-5-5",
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-5-5",
+      "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+    }
+  }
+}
+```
+
+---
+
+## 7. OpenCode (Dual-Provider Setup)
+
+Split GPT/DeepSeek/Gemini/Kimi (`@ai-sdk/openai-compatible`) and Claude (`@ai-sdk/anthropic` with `setCacheKey: true`) into two providers in `~/.config/opencode/opencode.json`. Do **not** put Claude under the OpenAI-compatible provider — native Anthropic routing keeps prompt caching, thinking blocks, and tool calls reliable.
+
+1. Export your key in `~/.zshrc` or `~/.bashrc`:
+   ```sh
+   export RELAYUPS_API_KEY="sk-your-key"
+   ```
+2. Save `~/.config/opencode/opencode.json`:
+   ```json
+   {
+     "$schema": "https://opencode.ai/config.json",
+     "model": "relayups-claude/claude-sonnet-5-5",
+     "provider": {
+       "relayups": {
+         "npm": "@ai-sdk/openai-compatible",
+         "name": "RelayUPS",
+         "options": {
+           "baseURL": "https://relayups.example/v1",
+           "apiKey": "{env:RELAYUPS_API_KEY}"
+         },
+         "models": {
+           "gpt-6-astra": { "name": "gpt-6-astra" },
+           "deepseek-flash": { "name": "deepseek-flash" }
+         }
+       },
+       "relayups-claude": {
+         "npm": "@ai-sdk/anthropic",
+         "name": "RelayUPS Claude",
+         "options": {
+           "baseURL": "https://relayups.example/v1",
+           "apiKey": "{env:RELAYUPS_API_KEY}",
+           "setCacheKey": true
+         },
+         "models": {
+           "claude-sonnet-5-5": { "name": "claude-sonnet-5-5" },
+           "claude-haiku-5-5": { "name": "claude-haiku-5-5" }
+         }
+       }
+     }
+   }
+   ```
+   *(Note: Vercel AI SDK's `@ai-sdk/anthropic` expects `baseURL` ending in `/v1`.)*
+
+---
+
+## 8. OpenClaw (Dual-Provider + Automatic Fallback)
+
+1. Put your key in `~/.openclaw/.env`:
+   ```env
+   RELAYUPS_API_KEY=sk-your-key
+   ```
+2. Merge into `~/.openclaw/openclaw.json`:
+   ```json
+   {
+     "agents": {
+       "defaults": {
+         "model": {
+           "primary": "relayups/gpt-6-astra",
+           "fallbacks": [
+             "relayups-claude/claude-sonnet-5-5",
+             "relayups/deepseek-flash"
+           ]
+         }
+       }
+     },
+     "models": {
+       "mode": "merge",
+       "providers": {
+         "relayups": {
+           "baseUrl": "https://relayups.example/v1",
+           "apiKey": "${RELAYUPS_API_KEY}",
+           "api": "openai-completions",
+           "models": [
+             { "id": "gpt-6-astra", "name": "gpt-6-astra", "input": ["text", "image"], "contextWindow": 272000 },
+             { "id": "deepseek-flash", "name": "deepseek-flash", "input": ["text"], "contextWindow": 128000 }
+           ]
+         },
+         "relayups-claude": {
+           "baseUrl": "https://relayups.example",
+           "apiKey": "${RELAYUPS_API_KEY}",
+           "api": "anthropic-messages",
+           "models": [
+             { "id": "claude-sonnet-5-5", "name": "claude-sonnet-5-5", "input": ["text", "image"], "contextWindow": 200000 }
+           ]
+         }
+       }
+     }
+   }
+   ```
+3. Run `openclaw gateway restart` (if the gateway runs in the background) and verify with `openclaw models list`.
+
+---
+
+## 9. Cursor, Cline, Roo Code & Chat Apps
+
+- **Cursor:** `Settings → Models → OpenAI API Key` → paste key → toggle **Override OpenAI Base URL** ON → `https://relayups.example/v1` → add model IDs under **Add Custom Model**. Note: Eco models labeled `Claude Code only` on `/buy` require Claude Code; use general models or the **Pro Official Direct** rail in Cursor.
+- **Cline / Roo Code:** Use `OpenAI Compatible` (`https://relayups.example/v1`) for GPT/DeepSeek/Gemini/Kimi/GLM/Grok, or `Anthropic` + custom base URL `https://relayups.example` (no `/v1`) for Claude.
+- **Chatbox / Cherry Studio / Open WebUI:** Add a custom `OpenAI Compatible` provider with `https://relayups.example/v1` and your key, then fetch or paste model IDs.
+
+---
+
+## 10. Image Generation (`/v1/images/generations`)
+
+Image models (`gpt-image-2`, etc.) only work via the **Images API** — do not send them to `/v1/chat/completions`:
+
+```sh
+curl https://relayups.example/v1/images/generations \
+  -H "Authorization: Bearer sk-your-key" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"gpt-image-2","prompt":"A minimalist orange bitcoin icon on a dark background","size":"1024x1024","quality":"low","n":1}'
+```
+
+---
+
+## 11. Troubleshooting
+
+| Symptom | Cause & Fix |
+|---|---|
+| `401 Invalid API Key` / `Unauthorized` | Check for stray spaces in the key. On Claude/Anthropic clients, remove any trailing `/v1` from `ANTHROPIC_BASE_URL` (otherwise requests hit `/v1/v1/messages`). |
+| `403 Insufficient quota` on a key that still has credit | In Claude Code, set `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096` (upfront output reservation). If balance reached 0, top up in place on your `/pay/…` receipt link — the same key resumes immediately. |
+| `403 Claude Code client only` | That discounted Eco model accepts Claude Code headers only. Use Claude Code, switch to a general-purpose model, or buy a **Pro Official Direct** key. |
+| Codex `stream closed before response.completed` or `404 /responses` | Missing `/v1` on Codex Base URL (or hardcoded `/v1/responses`). Use `base_url = "https://relayups.example/v1"` and `wire_api = "responses"`. |
+| Claude Desktop ignores new CC Switch config | Make sure you edited the **Claude Desktop** tab (not terminal `Claude`), then **fully quit** (`⌘Q` on macOS, system tray Quit on Windows) and relaunch. |
+| `Request body too large` (32 MB Claude / 80 MB gateway) | Screenshots/PDFs accumulate across turns. Run `/compact`, rewind before the attachment, or `/clear`. Rejected requests are never billed. |
+| Stream timeout on long reasoning turns | Raise client HTTP timeout to `>= 120s` and check `/network` for live upstream routing. |
+| Image model fails in chat UI | Image models only support `/v1/images/generations` or `/v1/images/edits`. |

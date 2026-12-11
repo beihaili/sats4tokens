@@ -68,6 +68,8 @@ Shown only when the shop has turned it on. Pick the network you send from (for e
 The paid page shows the key, the endpoint (e.g. `https://sats4tokens.bhbtc.xyz/v1`) and, under **Set it up**,
 a ready-to-copy setup for Claude Code, Codex CLI, another app or your own code (it opens on the one you picked in the shop).
 
+> **Looking for step-by-step client & model tutorials?** See [App & Model Setup Guide](apps.md) ([中文版](apps.zh.md)) — or open `/guide` (`/guide/zh`) on the site — for Claude Desktop, Claude Code, Codex CLI & Desktop, DeepSeek / Gemini / Kimi / GLM / Grok, CC Switch, OpenCode, OpenClaw, Cursor, Cline, Chatbox, Open WebUI, Image Generation, and troubleshooting.
+
 **Environment variables** (most OpenAI-compatible tools read them):
 
 ```sh

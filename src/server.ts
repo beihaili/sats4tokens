@@ -3,6 +3,7 @@
 //   GET|POST /submit.php             new-api redirects the customer here (signed EPay params)
 //   GET      /                       chat (web/chat.html; also /chat): free models without a key, every model with one
 //   GET      /buy                    key shop: buy an AI API key with bitcoin, no account (web/index.html)
+//   GET      /guide                  interactive app & model setup guide (web/guide.html; /guide/zh Chinese; aliases /apps, /apps/zh)
 //   GET      /api/shop               key shop settings {enabled, amounts, fiat, sats, bonus, soldOut, support}
 //   POST     /api/buy                {money} → new key order {id}; once paid, its page shows the key
 //                                    {money, key} → top-up of a key sold here (its page never shows the key)
@@ -711,6 +712,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   const file = path.join(root, m ? 'checkout.html'
     : p === '/' || p === '/chat' ? 'chat.html' // the chat is the front page (free models without a key)
     : p === '/buy' ? 'index.html'
+    : p === '/guide' || p === '/apps' ? 'guide.html'
+    : p === '/guide/zh' || p === '/apps/zh' ? 'guide-zh.html'
     : p === '/network' ? 'network.html'
     : p === '/claude-code-bitcoin' ? 'claude-code-bitcoin.html'
     : p === '/claim' ? 'claim.html'

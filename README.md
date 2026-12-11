@@ -16,7 +16,7 @@ Built at [bitcoin++ Berlin 2026](https://btcpp.dev) (payments edition) for a rea
 
 **Slides:** [docs/slides.pdf](docs/slides.pdf)
 
-**Docs:** [user guide](docs/user-guide.md) · [self-hosting](docs/self-hosting.md) · [HTTP API](docs/api.md) · [how it works](docs/how-it-works.md)
+**Docs:** [user guide](docs/user-guide.md) · [app & model setup](docs/apps.md) ([中文](docs/apps.zh.md)) · [self-hosting](docs/self-hosting.md) · [HTTP API](docs/api.md) · [how it works](docs/how-it-works.md)
 
 ![Pick an amount, pay with Lightning or Cashu, get a key](docs/images/2-flow.png)
 

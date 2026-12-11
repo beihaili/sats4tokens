@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en" data-brand-name="Sats4Tokens" data-brand-slug="sats4tokens" data-brand-env-key="SATS4TOKENS_API_KEY" data-api-base-url="https://sats4tokens.example/v1" data-api-base-url-explicit="0">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <title>App Setup Guide — Sats4Tokens</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Connect Claude Desktop, Claude Code, Codex CLI, CC Switch, OpenCode, OpenClaw, Cursor, Cline, Chatbox, and SDKs to Sats4Tokens in 60 seconds.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sats4Tokens">
+  <meta property="og:title" content="App Setup Guide — Sats4Tokens">
+  <meta property="og:description" content="Step-by-step setup for Claude Desktop, Claude Code, Codex CLI, CC Switch, OpenCode, OpenClaw, Cursor, Cline, and SDKs.">
+  <meta property="og:url" content="https://sats4tokens.example/guide">
+  <link rel="canonical" href="https://sats4tokens.example/guide">
+  <meta property="og:image" content="https://sats4tokens.example/og-card.png">
+  <link rel="stylesheet" href="/style.css?v=20261211">
+</head>
+<body class="guide-page">
+  <main id="guide-root" class="checkout wide">
+    <header class="site-top">
+      <a class="brand" href="/"><img src="/mark.svg" alt="" width="40" height="25"><span>Sats<i>4</i>Tokens</span></a>
+      <nav class="nav" aria-label="Site navigation">
+        <a href="/">Chat</a>
+        <a href="/buy">Buy key</a>
+        <a href="/guide" aria-current="page">Setup guide</a>
+        <a href="/claim">Free trial</a>
+        <a href="/network">Network</a>
+        <a href="https://github.com/beihaili/sats4tokens">GitHub</a>
+        <a href="/guide/zh" class="guide-lang-pill" lang="zh-CN">中文版</a>
+      </nav>
+    </header>
+
+    <section class="guide-hero">
+      <div class="guide-hero-top">
+        <p class="eyebrow">No Account · No KYC · Works in Every Major AI App</p>
+        <div class="guide-lang-switch" aria-label="Language">
+          <a href="/guide" class="on" aria-current="page">English</a>
+          <a href="/guide/zh" lang="zh-CN">中文</a>
+        </div>
+      </div>
+      <h1>Connect your apps to Sats4Tokens</h1>
+      <p class="tag">One prepaid API key works across Claude Desktop, Claude Code, Codex CLI, DeepSeek, Gemini, Kimi, GLM, Grok, CC Switch, OpenCode, OpenClaw, Cursor, Cline, Chatbox, and any OpenAI or Anthropic SDK. Pick your app below and copy a working config.</p>
+      <div class="guide-hero-actions">
+        <a class="button primary" href="/buy">Get a key (from €1) →</a>
+        <a class="button" href="#troubleshooting">Troubleshooting</a>
+        <a class="button" href="#model-cheatsheet">Model cheat sheet</a>
+      </div>
+    </section>
+
+    <!-- The #1 mistake to avoid: Anthropic root URL vs OpenAI /v1 Base URL -->
+    <section class="card guide-endpoints" aria-labelledby="endpoints-title">
+      <div class="guide-section-head">
+        <h2 id="endpoints-title">Start here: pick the right Base URL</h2>
+        <span class="guide-pill warn-pill">Most common mistake</span>
+      </div>
+      <p class="hint">Anthropic-native apps append <code>/v1/messages</code> themselves, while OpenAI-compatible apps append <code>/chat/completions</code> or <code>/responses</code> to <code>/v1</code>. Never paste a full endpoint path like <code>/v1/responses</code> into a Base URL field.</p>
+      <div class="guide-url-grid">
+        <div class="guide-url-card anthropic">
+          <div class="guide-url-top">
+            <b>Anthropic / Claude URL</b>
+            <span class="guide-tag">NO <code>/v1</code></span>
+          </div>
+          <p class="hint">Claude Desktop, Claude Code, CC Switch (Claude / Claude Desktop), OpenClaw (Claude), Cline (Anthropic), Anthropic SDK.</p>
+          <div class="guide-copy-line">
+            <code id="val-api-root">https://sats4tokens.example</code>
+            <button type="button" class="guide-copy-btn" data-copy-target="val-api-root">Copy</button>
+          </div>
+        </div>
+        <div class="guide-url-card openai">
+          <div class="guide-url-top">
+            <b>OpenAI-Compatible &amp; Codex URL</b>
+            <span class="guide-tag">WITH <code>/v1</code></span>
+          </div>
+          <p class="hint">Codex CLI / App, CC Switch (Codex), Cursor, Cline (OpenAI), OpenCode, OpenClaw (GPT), Chatbox, Open WebUI, OpenAI SDK, Images API.</p>
+          <div class="guide-copy-line">
+            <code id="val-api-base">https://sats4tokens.example/v1</code>
+            <button type="button" class="guide-copy-btn" data-copy-target="val-api-base">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Local-only key & model customizer -->
+    <section class="card guide-customizer" aria-labelledby="customizer-title">
+      <div class="guide-section-head">
+        <h2 id="customizer-title">Personalize every snippet (optional, local only)</h2>
+        <button id="use-saved-key" type="button" class="guide-copy-btn" hidden>Use my saved Chat key</button>
+      </div>
+      <div class="guide-controls">
+        <label class="guide-field guide-field-key">
+          <span>API Key</span>
+          <div class="row">
+            <input id="guide-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-… (optional — stays in your browser)">
+            <button id="clear-guide-key" type="button" class="guide-copy-btn" hidden>Clear</button>
+          </div>
+        </label>
+        <label class="guide-field">
+          <span>Claude model</span>
+          <select id="guide-cc-model" aria-label="Claude model">
+            <option value="claude-sonnet-5-5">claude-sonnet-5-5</option>
+          </select>
+        </label>
+        <label class="guide-field">
+          <span>Codex / GPT model</span>
+          <select id="guide-codex-model" aria-label="Codex model">
+            <option value="gpt-6-astra">gpt-6-astra</option>
+          </select>
+        </label>
+        <label class="guide-field">
+          <span>Fast / general model</span>
+          <select id="guide-chat-model" aria-label="General model">
+            <option value="deepseek-flash">deepseek-flash</option>
+          </select>
+        </label>
+      </div>
+      <p id="custom-key-status" class="hint" style="margin:8px 0 0">Showing placeholder <code>sk-your-key</code> — paste your key above to prefill every snippet.</p>
+    </section>
+
+    <!-- App selector tabs -->
+    <section class="card guide-apps-shell" aria-labelledby="apps-title">
+      <h2 id="apps-title">Choose your app</h2>
+      <div id="app-tabs" class="guide-app-tabs" role="tablist" aria-label="Supported apps">
+        <button type="button" role="tab" data-app="claude-desktop" class="on" aria-selected="true"><b>Claude Desktop</b><small>GUI App</small></button>
+        <button type="button" role="tab" data-app="claude-code" aria-selected="false"><b>Claude Code</b><small>Terminal / VS Code</small></button>
+        <button type="button" role="tab" data-app="codex" aria-selected="false"><b>Codex CLI &amp; App</b><small>OpenAI Responses</small></button>
+        <button type="button" role="tab" data-app="deepseek-models" aria-selected="false"><b>DeepSeek &amp; More</b><small>DeepSeek / Gemini / Kimi / GLM</small></button>
+        <button type="button" role="tab" data-app="cc-switch" aria-selected="false"><b>CC Switch</b><small>Multi-App / Failover</small></button>
+        <button type="button" role="tab" data-app="opencode" aria-selected="false"><b>OpenCode</b><small>Dual-Provider TUI</small></button>
+        <button type="button" role="tab" data-app="openclaw" aria-selected="false"><b>OpenClaw</b><small>Agent Gateway</small></button>
+        <button type="button" role="tab" data-app="openai-apps" aria-selected="false"><b>Cursor, Cline &amp; Chat</b><small>OpenAI-Compatible</small></button>
+        <button type="button" role="tab" data-app="code" aria-selected="false"><b>SDKs, curl &amp; Images</b><small>Python / Node / HTTP</small></button>
+      </div>
+
+      <!-- 1. Claude Desktop -->
+      <article class="app-panel" data-panel="claude-desktop" role="tabpanel">
+        <div class="guide-panel-head">
+          <h3>Claude Desktop (macOS &amp; Windows App)</h3>
+          <span class="guide-pill">Anthropic URL (no /v1)</span>
+        </div>
+        <p class="hint"><strong>Important distinction:</strong> Claude Desktop (the GUI app with Chat / Code / Cowork tabs) and Claude Code (the terminal CLI) store separate configs. In CC Switch they are two distinct sidebar tabs (<strong>Claude Desktop</strong> vs <strong>Claude</strong>) and do not share providers.</p>
+
+        <div class="guide-two-col">
+          <div class="guide-step-box">
+            <h4>Option A: Configure via CC Switch (recommended)</h4>
+            <ol>
+              <li>Install <a href="https://claude.ai/download" target="_blank" rel="noopener">Claude Desktop</a> and <a href="https://ccswitch.io/" target="_blank" rel="noopener">CC Switch</a> (v4.0.48+).</li>
+              <li>Open CC Switch and select <strong>Claude Desktop</strong> in the left sidebar (the desktop icon, not terminal <em>Claude</em>).</li>
+              <li>Click <strong>Add Provider</strong> and enter the exact fields on the right.</li>
+              <li>Save and switch/enable the provider.</li>
+            </ol>
+            <p class="hint">Already set up terminal Claude Code in CC Switch? Open the <strong>Claude Desktop</strong> tab and click <strong>Import from Claude Code</strong>.</p>
+          </div>
+          <div class="guide-step-box">
+            <h4>Provider fields (Direct mode)</h4>
+            <div class="guide-kv">
+              <div class="guide-kv-row"><span>Provider name</span><code id="cd-provider-name">Sats4Tokens</code><button type="button" class="guide-copy-btn" data-copy-target="cd-provider-name">Copy</button></div>
+              <div class="guide-kv-row"><span>Base URL</span><code id="cd-base-url">https://sats4tokens.example</code><button type="button" class="guide-copy-btn" data-copy-target="cd-base-url">Copy</button></div>
+              <div class="guide-kv-row"><span>Models</span><code id="cd-models">claude-sonnet-5-5 / claude-sonnet-5-5 / claude-haiku-5-5</code><button type="button" class="guide-copy-btn" data-copy-target="cd-models">Copy</button></div>
+            </div>
+            <p class="hint" style="margin-top:10px">Use standard model names without any <code>[1m]</code> suffix — that keeps CC Switch in <strong>Direct</strong> mode so you do not need to keep CC Switch running in the background.</p>
+          </div>
+        </div>
+
+        <div class="guide-callout critical" role="note">
+          <b>Critical step: fully quit and reopen Claude Desktop</b>
+          <p>Clicking the window close button (<code>×</code>) only hides Claude Desktop in the background and will <strong>not</strong> load your new provider.</p>
+          <ul>
+            <li><strong>macOS:</strong> Focus Claude Desktop and press <code>⌘Q</code> (or menu bar <strong>Claude → Quit Claude</strong>), then relaunch.</li>
+            <li><strong>Windows:</strong> Right-click the Claude icon in the bottom-right system tray → <strong>Quit</strong>, then relaunch.</li>
+          </ul>
+        </div>
+
+        <details class="guide-details">
+          <summary>Option B: Configure inside Claude Desktop without CC Switch (Developer Mode)</summary>
+          <ol>
+            <li>In Claude Desktop's top menu bar, click <strong>Help → Troubleshooting → Enable Developer Mode</strong>.</li>
+            <li>Open <strong>Developer → Configure Third-Party Inference</strong>.</li>
+            <li>Set Base URL to <code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>) and paste your API key.</li>
+            <li>Save, then fully quit (<code>⌘Q</code> / tray Quit) and relaunch Claude Desktop.</li>
+          </ol>
+          <p class="hint">If you manage Claude Desktop with CC Switch, avoid hand-editing its internal JSON config file at the same time.</p>
+        </details>
+      </article>
+
+      <!-- 2. Claude Code -->
+      <article class="app-panel" data-panel="claude-code" role="tabpanel" hidden>
+        <div class="guide-panel-head">
+          <h3>Claude Code (Terminal CLI &amp; VS Code Extension)</h3>
+          <span class="guide-pill">Anthropic URL (no /v1)</span>
+        </div>
+        <p class="hint">Install Claude Code if needed (<code>npm install -g @anthropic-ai/claude-code</code>), then paste the session command below or save it permanently in <code>~/.claude/settings.json</code>.</p>
+
+        <div class="guide-os-bar" role="group" aria-label="Operating system">
+          <button type="button" class="guide-os-btn on" data-os-switch="unix" aria-pressed="true">macOS / Linux (Bash / Zsh)</button>
+          <button type="button" class="guide-os-btn" data-os-switch="win" aria-pressed="false">Windows (PowerShell)</button>
+        </div>
+
+        <label class="guide-code-label" for="cc-cmd">1. Quick start (current terminal session)</label>
+        <textarea id="cc-cmd" rows="9" readonly spellcheck="false" aria-label="Claude Code terminal command"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="primary" data-copy-target="cc-cmd">Copy Claude Code command</button>
+        </div>
+
+        <label class="guide-code-label" for="cc-settings-json">2. Persistent config (<code>~/.claude/settings.json</code>)</label>
+        <textarea id="cc-settings-json" rows="12" readonly spellcheck="false" aria-label="Claude Code settings.json"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="secondary" data-copy-target="cc-settings-json">Copy settings.json</button>
+        </div>
+
+        <div class="warn" style="margin-top:12px">
+          <strong>Three Claude Code tips that save money and headaches:</strong>
+          <ul style="margin:6px 0 0;padding-left:1.2em">
+            <li>Keep <code>CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096</code> on small keys ($0.25–$1): the gateway reserves max output quota upfront, so uncapped defaults can trigger <code>403 insufficient quota</code> before the first turn.</li>
+            <li>Set <code>ANTHROPIC_DEFAULT_HAIKU_MODEL</code> so titles, summaries, and sub-checks bill at Haiku rates instead of your flagship model.</li>
+            <li>Always verify with plain <code>claude</code> — do not test with <code>claude --bare</code> (which ignores your custom settings).</li>
+          </ul>
+        </div>
+      </article>
+
+      <!-- 3. Codex CLI & App -->
+      <article class="app-panel" data-panel="codex" role="tabpanel" hidden>
+        <div class="guide-panel-head">
+          <h3>Codex CLI &amp; Codex Desktop</h3>
+          <span class="guide-pill">OpenAI Responses URL (WITH /v1)</span>
+        </div>
+        <p class="hint">Codex speaks the OpenAI <strong>Responses API</strong> (<code>wire_api = "responses"</code>). Its Base URL <strong>must end with <code>/v1</code></strong> — omitting <code>/v1</code> causes <code>404 /responses</code> or <code>stream closed before response.completed</code>.</p>
+
+        <div class="guide-os-bar" role="group" aria-label="Operating system">
+          <button type="button" class="guide-os-btn on" data-os-switch="unix" aria-pressed="true">macOS / Linux (Bash / Zsh)</button>
+          <button type="button" class="guide-os-btn" data-os-switch="win" aria-pressed="false">Windows (PowerShell)</button>
+        </div>
+
+        <label class="guide-code-label" for="codex-cmd">1. One-shot setup &amp; launch</label>
+        <textarea id="codex-cmd" rows="12" readonly spellcheck="false" aria-label="Codex CLI command"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="primary" data-copy-target="codex-cmd">Copy Codex command</button>
+        </div>
+
+        <div class="guide-two-col" style="margin-top:14px">
+          <div class="guide-step-box">
+            <h4>2. Standalone <code>~/.codex/config.toml</code></h4>
+            <textarea id="codex-toml" rows="12" readonly spellcheck="false" aria-label="Codex config.toml"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="codex-toml">Copy config.toml</button>
+            </div>
+          </div>
+          <div class="guide-step-box">
+            <h4>Or configure in CC Switch (Codex tab)</h4>
+            <div class="guide-kv">
+              <div class="guide-kv-row"><span>Base URL</span><code id="codex-base-url">https://sats4tokens.example/v1</code><button type="button" class="guide-copy-btn" data-copy-target="codex-base-url">Copy</button></div>
+              <div class="guide-kv-row"><span>API Format</span><code>OpenAI Responses</code></div>
+              <div class="guide-kv-row"><span>Default Model</span><code id="codex-model-val">gpt-6-astra</code><button type="button" class="guide-copy-btn" data-copy-target="codex-model-val">Copy</button></div>
+              <div class="guide-kv-row"><span>Local Routing</span><code>Off</code></div>
+            </div>
+            <p class="hint" style="margin-top:10px">If Codex Desktop is open when you edit <code>config.toml</code> or switch providers in CC Switch, fully quit and reopen Codex, then start a <strong>new</strong> task to verify.</p>
+            <p class="hint"><strong>Context note:</strong> GPT Sol/Terra/Astra models step up to long-context pricing above <code>272,000</code> input tokens — start a fresh thread before hitting that threshold.</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- 4. DeepSeek & Other Models (Gemini, Kimi, GLM, Grok, Qwen) -->
+      <article class="app-panel" data-panel="deepseek-models" role="tabpanel" hidden>
+        <div class="guide-panel-head">
+          <h3>DeepSeek, Gemini, Kimi, GLM, Grok &amp; Qwen</h3>
+          <span class="guide-pill">OpenAI-Compatible URL (WITH /v1)</span>
+        </div>
+        <p class="hint"><strong>One key works for every model.</strong> You do not need separate DeepSeek, Google, Moonshot, Zhipu, or xAI accounts. Point any OpenAI-compatible app or SDK at <code data-dyn-base>https://sats4tokens.example/v1</code> and set the <code>model</code> ID.</p>
+
+        <div id="other-model-chips" class="guide-chips" role="group" aria-label="Quick-pick non-Claude/GPT model">
+          <button type="button" class="guide-chip on" data-other-model="deepseek-flash" aria-pressed="true">DeepSeek Flash (deepseek-flash)</button>
+          <button type="button" class="guide-chip" data-other-model="deepseek-v4-pro" aria-pressed="false">DeepSeek V4 Pro (deepseek-v4-pro)</button>
+          <button type="button" class="guide-chip" data-other-model="gemini-3.1-pro" aria-pressed="false">Gemini 3.1 Pro (gemini-3.1-pro)</button>
+          <button type="button" class="guide-chip" data-other-model="kimi-k3" aria-pressed="false">Kimi K3 (kimi-k3)</button>
+          <button type="button" class="guide-chip" data-other-model="glm-5.3" aria-pressed="false">GLM 5.3 (glm-5.3)</button>
+          <button type="button" class="guide-chip" data-other-model="grok-4.7" aria-pressed="false">Grok 4.7 (grok-4.7)</button>
+        </div>
+
+        <div class="guide-two-col">
+          <div class="guide-step-box">
+            <h4>1. Chatbox / Cherry Studio / Open WebUI / Cline / Cursor</h4>
+            <p class="hint">Choose <strong>OpenAI Compatible</strong> (not the vendor's built-in hardcoded endpoint, unless the app lets you override the Base URL) and fill in:</p>
+            <textarea id="ds-fields" rows="5" readonly spellcheck="false" aria-label="DeepSeek and other models settings"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="primary" data-copy-target="ds-fields">Copy settings</button>
+            </div>
+          </div>
+          <div class="guide-step-box">
+            <h4>2. Instant curl test</h4>
+            <p class="hint">Verify your key and model ID in 2 seconds from any terminal:</p>
+            <textarea id="ds-curl" rows="6" readonly spellcheck="false" aria-label="DeepSeek curl test"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="ds-curl">Copy curl</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="guide-two-col" style="margin-top:12px">
+          <div class="guide-step-box">
+            <h4>3. Python (<code>openai</code> SDK)</h4>
+            <textarea id="ds-python" rows="14" readonly spellcheck="false" aria-label="DeepSeek Python SDK"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="ds-python">Copy Python</button>
+            </div>
+          </div>
+          <div class="guide-step-box">
+            <h4>4. Node.js / TypeScript (<code>openai</code> SDK)</h4>
+            <textarea id="ds-node" rows="14" readonly spellcheck="false" aria-label="DeepSeek Node SDK"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="ds-node">Copy Node.js</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="warn" style="margin-top:12px">
+          <strong>Tips for DeepSeek, Gemini, Kimi, GLM &amp; Grok:</strong>
+          <ul style="margin:6px 0 0;padding-left:1.2em">
+            <li>Always use <code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>). In OpenCode or OpenClaw, put DeepSeek/Gemini/Kimi/GLM/Grok under your <strong>OpenAI-compatible</strong> provider block — never under the Anthropic block.</li>
+            <li>For reasoning models (such as DeepSeek Pro / Grok Reasoning), set client HTTP timeouts to <code>≥ 120s</code> so long chains of thought don't time out.</li>
+            <li>Model availability and live per-1M token pricing are always listed on <a href="/buy#s1">/buy</a>.</li>
+          </ul>
+        </div>
+      </article>
+
+      <!-- 5. CC Switch -->
+      <article class="app-panel" data-panel="cc-switch" role="tabpanel" hidden>
+        <div class="guide-panel-head">
+          <h3>CC Switch (Multi-App Manager &amp; Priority-2 Failover UPS)</h3>
+          <span class="guide-pill">Claude + Codex + Failover</span>
+        </div>
+        <p class="hint">CC Switch manages <strong>Claude Desktop</strong>, <strong>Claude Code</strong>, and <strong>Codex</strong> in separate sidebar tabs — each tab needs its own provider entry.</p>
+
+        <div class="guide-two-col">
+          <div class="guide-step-box">
+            <h4>Claude Desktop / Claude Code tabs</h4>
+            <div class="guide-kv">
+              <div class="guide-kv-row"><span>Base URL</span><code id="ccs-claude-url">https://sats4tokens.example</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-claude-url">Copy</button></div>
+              <div class="guide-kv-row"><span>Default Model</span><code id="ccs-claude-model">claude-sonnet-5-5</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-claude-model">Copy</button></div>
+            </div>
+            <p class="hint" style="margin-top:8px">No <code>/v1</code>. After activating under <strong>Claude Desktop</strong>, fully quit and restart Claude Desktop.</p>
+          </div>
+          <div class="guide-step-box">
+            <h4>Codex tab</h4>
+            <div class="guide-kv">
+              <div class="guide-kv-row"><span>Base URL</span><code id="ccs-codex-url">https://sats4tokens.example/v1</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-codex-url">Copy</button></div>
+              <div class="guide-kv-row"><span>Default Model</span><code id="ccs-codex-model">gpt-6-astra</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-codex-model">Copy</button></div>
+            </div>
+            <p class="hint" style="margin-top:8px">Must include <code>/v1</code>. API format = <code>OpenAI Responses</code>, <strong>Needs Local Routing = Off</strong>.</p>
+          </div>
+        </div>
+
+        <label class="guide-code-label" for="ccs-failover-json" style="margin-top:14px">Priority-2 Failover Queue JSON (keep your primary subscription at Priority 1)</label>
+        <textarea id="ccs-failover-json" rows="16" readonly spellcheck="false" aria-label="CC Switch Priority-2 Failover JSON"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="primary" data-copy-target="ccs-failover-json">Copy CC Switch failover JSON</button>
+        </div>
+      </article>
+
+      <!-- 5. OpenCode -->
+      <article class="app-panel" data-panel="opencode" role="tabpanel" hidden>
+        <div class="guide-panel-head">
+          <h3>OpenCode (Dual-Provider Setup)</h3>
+          <span class="guide-pill">GPT + Claude separated</span>
+        </div>
+        <p class="hint">Configure two providers in <code>~/.config/opencode/opencode.json</code>: GPT/DeepSeek via <code>@ai-sdk/openai-compatible</code> and Claude via <code>@ai-sdk/anthropic</code> (with <code>setCacheKey: true</code>). <strong>Do not</strong> route Claude models through the OpenAI-compatible provider — Anthropic native routing preserves prompt caching, thinking blocks, and reliable tool calls.</p>
+
+        <label class="guide-code-label" for="opencode-env">1. Export your API key in your shell profile (<code>~/.zshrc</code> or <code>~/.bashrc</code>)</label>
+        <textarea id="opencode-env" rows="3" readonly spellcheck="false" aria-label="OpenCode environment variable"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="secondary" data-copy-target="opencode-env">Copy export line</button>
+        </div>
+
+        <label class="guide-code-label" for="opencode-json">2. Save to <code>~/.config/opencode/opencode.json</code></label>
+        <textarea id="opencode-json" rows="20" readonly spellcheck="false" aria-label="OpenCode config JSON"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="primary" data-copy-target="opencode-json">Copy opencode.json</button>
+        </div>
+        <p class="hint" style="margin-top:8px">Note: both Vercel AI SDK packages (<code>@ai-sdk/openai-compatible</code> and <code>@ai-sdk/anthropic</code>) expect <code>baseURL</code> ending in <code>/v1</code>.</p>
+      </article>
+
+      <!-- 6. OpenClaw -->
+      <article class="app-panel" data-panel="openclaw" role="tabpanel" hidden>
+        <div class="guide-panel-head">
+          <h3>OpenClaw (Dual-Provider + Automatic Fallback)</h3>
+          <span class="guide-pill">OpenAI /v1 + Anthropic root</span>
+        </div>
+        <p class="hint">Split OpenClaw into two providers: OpenAI/DeepSeek on <code>openai-completions</code> (with <code>/v1</code>) and Claude on <code>anthropic-messages</code> (root URL without <code>/v1</code>). Keep the key in <code>~/.openclaw/.env</code> so your JSON config stays clean.</p>
+
+        <label class="guide-code-label" for="openclaw-env">1. Add to <code>~/.openclaw/.env</code></label>
+        <textarea id="openclaw-env" rows="3" readonly spellcheck="false" aria-label="OpenClaw .env line"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="secondary" data-copy-target="openclaw-env">Copy .env line</button>
+        </div>
+
+        <label class="guide-code-label" for="openclaw-json">2. Merge into <code>~/.openclaw/openclaw.json</code></label>
+        <textarea id="openclaw-json" rows="22" readonly spellcheck="false" aria-label="OpenClaw config JSON"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="primary" data-copy-target="openclaw-json">Copy openclaw.json</button>
+        </div>
+        <p class="hint" style="margin-top:8px">After saving, run <code>openclaw gateway restart</code> if the background gateway is already running, then check <code>openclaw models list</code>. Keeping <code>contextWindow: 272000</code> on GPT models prompts OpenClaw to compact before hitting long-context tiers.</p>
+      </article>
+
+      <!-- 7. Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI -->
+      <article class="app-panel" data-panel="openai-apps" role="tabpanel" hidden>
+        <div class="guide-panel-head">
+          <h3>Cursor, Cline, Roo Code, Chatbox, Cherry Studio &amp; Open WebUI</h3>
+          <span class="guide-pill">Any OpenAI-Compatible App</span>
+        </div>
+        <p class="hint">Every OpenAI-compatible client needs just three values. If your app has an <strong>Anthropic</strong> provider option for Claude models, prefer that with the root URL (no <code>/v1</code>) so prompt caching works cleanly.</p>
+
+        <label class="guide-code-label" for="oai-fields">Universal OpenAI-compatible settings</label>
+        <textarea id="oai-fields" rows="4" readonly spellcheck="false" aria-label="OpenAI-compatible app settings"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="primary" data-copy-target="oai-fields">Copy 3 settings</button>
+        </div>
+
+        <div class="guide-app-cards">
+          <div class="guide-step-box">
+            <h4>Cursor</h4>
+            <p class="hint"><strong>Settings → Models → OpenAI API Key</strong>: paste your key, toggle <strong>Override OpenAI Base URL</strong> ON, paste <code data-dyn-base>https://sats4tokens.example/v1</code>, and add your desired model IDs under <strong>Add Custom Model</strong>. Note: models marked <code>Claude Code only</code> on <a href="/buy">/buy</a> require Claude Code; use general Claude/GPT/DeepSeek models or the <strong>Pro Official Direct</strong> rail in Cursor.</p>
+          </div>
+          <div class="guide-step-box">
+            <h4>Cline / Roo Code (VS Code)</h4>
+            <p class="hint">For GPT, DeepSeek, Kimi, or Gemini: choose <strong>OpenAI Compatible</strong> with Base URL <code data-dyn-base>https://sats4tokens.example/v1</code>. For Claude models: choose <strong>Anthropic</strong>, tick <strong>Use custom base URL</strong>, and enter <code id="cline-anthropic-url">https://sats4tokens.example</code> (no <code>/v1</code>).</p>
+          </div>
+          <div class="guide-step-box">
+            <h4>Chatbox / Cherry Studio / Open WebUI</h4>
+            <p class="hint">Add a custom <strong>OpenAI-compatible</strong> provider, enter Base URL <code data-dyn-base>https://sats4tokens.example/v1</code> and your API key, then fetch models or paste one model ID per line from <a href="/buy#s1">/buy</a>.</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- 8. SDKs, curl & Image Generation -->
+      <article class="app-panel" data-panel="code" role="tabpanel" hidden>
+        <div class="guide-panel-head">
+          <h3>curl, Python, Node.js &amp; Image Generation</h3>
+          <span class="guide-pill">Quick Smoke Tests &amp; SDKs</span>
+        </div>
+
+        <div class="guide-two-col">
+          <div class="guide-step-box">
+            <h4>Smoke test: OpenAI Chat Completions</h4>
+            <textarea id="curl-openai" rows="6" readonly spellcheck="false" aria-label="curl OpenAI test"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="curl-openai">Copy curl</button>
+            </div>
+          </div>
+          <div class="guide-step-box">
+            <h4>Smoke test: Anthropic Messages</h4>
+            <textarea id="curl-anthropic" rows="6" readonly spellcheck="false" aria-label="curl Anthropic test"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="curl-anthropic">Copy curl</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="guide-two-col" style="margin-top:12px">
+          <div class="guide-step-box">
+            <h4>Python (<code>openai</code> SDK)</h4>
+            <textarea id="py-openai" rows="13" readonly spellcheck="false" aria-label="Python OpenAI SDK snippet"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="py-openai">Copy Python</button>
+            </div>
+          </div>
+          <div class="guide-step-box">
+            <h4>Python (<code>anthropic</code> SDK)</h4>
+            <textarea id="py-anthropic" rows="13" readonly spellcheck="false" aria-label="Python Anthropic SDK snippet"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="py-anthropic">Copy Python</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="guide-two-col" style="margin-top:12px">
+          <div class="guide-step-box">
+            <h4>Node.js (<code>openai</code> SDK)</h4>
+            <textarea id="node-openai" rows="12" readonly spellcheck="false" aria-label="Node.js OpenAI SDK snippet"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="node-openai">Copy Node.js</button>
+            </div>
+          </div>
+          <div class="guide-step-box">
+            <h4>Image Generation (<code>/v1/images/generations</code>)</h4>
+            <textarea id="curl-image" rows="7" readonly spellcheck="false" aria-label="Image generation curl snippet"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="curl-image">Copy Images curl</button>
+            </div>
+            <p class="hint" style="margin-top:8px">Image models (e.g. <code>gpt-image-2</code>) only work on the <strong>Images API</strong> (<code>/v1/images/generations</code> or <code>/edits</code>) — sending them to chat completions returns an endpoint mismatch error.</p>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Model Picker Cheat Sheet -->
+    <section id="model-cheatsheet" class="card" aria-labelledby="cheatsheet-title">
+      <h2 id="cheatsheet-title">Which model ID should I fill in?</h2>
+      <p class="hint">Put <strong>one</strong> model ID in a <code>Default Model</code> field (never paste a comma-separated list into a single-model box). See all live models &amp; prices on <a href="/buy#s1">/buy</a>.</p>
+      <div class="scroll">
+        <table class="calls guide-table">
+          <thead>
+            <tr><th>Use case</th><th>Recommended model</th><th>Protocol / notes</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Claude flagship coding</td><td><code id="tbl-cc-main">claude-sonnet-5-5</code></td><td>Anthropic root URL (no <code>/v1</code>)</td></tr>
+            <tr><td>Claude daily / balanced</td><td><code id="tbl-cc-sonnet">claude-sonnet-5-5</code></td><td>Great value for everyday coding &amp; chat</td></tr>
+            <tr><td>Claude background / Haiku slot</td><td><code id="tbl-cc-haiku">claude-haiku-5-5</code></td><td>Set as <code>ANTHROPIC_DEFAULT_HAIKU_MODEL</code> to cut title/summary cost</td></tr>
+            <tr><td>Codex / GPT flagship</td><td><code id="tbl-codex-main">gpt-6-astra</code></td><td>OpenAI Responses API (<code data-dyn-base>https://sats4tokens.example/v1</code>)</td></tr>
+            <tr><td>Lowest-cost fast workhorse (DeepSeek)</td><td><code id="tbl-chat-fast">deepseek-flash</code></td><td>OpenAI URL (<code data-dyn-base>https://sats4tokens.example/v1</code>) — also try <code>deepseek-v4-pro</code>, <code>gemini-3.1-pro</code>, <code>kimi-k3</code>, <code>glm-5.3</code>, <code>grok-4.7</code></td></tr>
+            <tr><td>Image generation</td><td><code id="tbl-image-main">gpt-image-2</code></td><td>OpenAI Images API (<code>/v1/images/generations</code>) only</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Troubleshooting Playbook -->
+    <section id="troubleshooting" class="card guide-faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Troubleshooting common errors</h2>
+      <details>
+        <summary>401 Invalid API Key / Unauthorized</summary>
+        <p>Check for accidental leading/trailing spaces in your key, and double-check the Base URL: if an Anthropic client has <code>/v1</code> appended to <code>ANTHROPIC_BASE_URL</code>, it sends requests to <code>/v1/v1/messages</code> and fails auth/routing. Re-copy your exact key from your bookmarked <code>/pay/…</code> receipt page.</p>
+      </details>
+      <details>
+        <summary>403 Insufficient quota (even though the key still has balance)</summary>
+        <p>On Claude Code, set <code>CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096</code>. The relay reserves quota for the maximum output tokens upfront, so Claude Code's default limit can exceed a $0.25–$1 key's remaining balance before the first call completes. If your key truly reached 0, open your <code>/pay/…</code> link and click <strong>Top up this key</strong> — the exact same key resumes immediately with no config changes.</p>
+      </details>
+      <details>
+        <summary>403 "Claude Code client only" or restricted model error</summary>
+        <p>Certain deeply discounted Eco routes only accept official Claude Code client headers (labeled <code>Claude Code only</code> in the model table on <a href="/buy">/buy</a>). Either run them in Claude Code, pick a general-purpose model, or buy a <strong>Pro Official Direct</strong> key for unrestricted third-party SDK / Cursor / bot routing.</p>
+      </details>
+      <details>
+        <summary>Codex error: "stream closed before response.completed" or 404 /responses</summary>
+        <p>Your Codex Base URL is missing <code>/v1</code> (or has <code>/v1/responses</code> hardcoded). Set <code>base_url = "https://sats4tokens.example/v1"</code> and <code>wire_api = "responses"</code>, disable <em>Needs Local Routing</em> in CC Switch, fully restart Codex, and start a fresh task.</p>
+      </details>
+      <details>
+        <summary>Claude Desktop still uses the old provider or ignores CC Switch</summary>
+        <p>Two common causes: (1) You added the provider under CC Switch's terminal <strong>Claude</strong> tab instead of the <strong>Claude Desktop</strong> tab; or (2) You only clicked the window <code>×</code> button instead of fully quitting (<code>⌘Q</code> on macOS, system tray → Quit on Windows) and reopening Claude Desktop.</p>
+      </details>
+      <details>
+        <summary>Request body too large (32 MB on Claude / 80 MB gateway cap)</summary>
+        <p>Coding agents resend conversation history on every turn, so pasted screenshots and PDFs accumulate quickly even when token counts look low. Run <code>/compact</code>, rewind before the large attachment, or start a new session with <code>/clear</code>. Paste error text instead of full-screen screenshots; rejected requests are never billed.</p>
+      </details>
+      <details>
+        <summary>Stream timeout on long reasoning turns</summary>
+        <p>Set your client's HTTP timeout to at least <strong>120 seconds</strong> for heavy reasoning or large diffs, and check <a href="/network">/network</a> to inspect live upstream routing.</p>
+      </details>
+      <details>
+        <summary>Image model fails inside a chat app</summary>
+        <p>Models like <code>gpt-image-2</code> only accept <code>POST /v1/images/generations</code> or <code>/v1/images/edits</code>. Use the Images API snippet under <a href="#app-tabs" data-jump-app="code">SDKs, curl &amp; Images</a>.</p>
+      </details>
+    </section>
+
+    <!-- Verification Checklist -->
+    <section class="card" aria-labelledby="checklist-title">
+      <h2 id="checklist-title">60-second setup checklist</h2>
+      <ul id="guide-checklist" class="guide-checklist">
+        <li><label><input type="checkbox" data-check-id="key"><span>Bought a key on <a href="/buy">/buy</a> (or claimed a <a href="/claim">/claim</a> trial) and bookmarked the private <code>/pay/…</code> receipt URL.</span></label></li>
+        <li><label><input type="checkbox" data-check-id="url"><span>Matched the Base URL to the protocol: <code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>) for Anthropic/Claude, <code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>) for OpenAI/Codex.</span></label></li>
+        <li><label><input type="checkbox" data-check-id="restart"><span>Restarted the app cleanly (<code>⌘Q</code> / tray Quit for Claude Desktop &amp; Codex Desktop, or opened a fresh terminal for CLI).</span></label></li>
+        <li><label><input type="checkbox" data-check-id="verify"><span>Sent <code>Reply OK only</code> and confirmed the call shows up in the live <strong>Usage</strong> table on your <code>/pay/…</code> page.</span></label></li>
+      </ul>
+      <p class="hint" style="margin:12px 0 0">Need a Markdown reference for your repo or team? See <a href="https://github.com/beihaili/sats4tokens/blob/main/docs/apps.md">docs/apps.md</a> (English) or <a href="https://github.com/beihaili/sats4tokens/blob/main/docs/apps.zh.md">docs/apps.zh.md</a> (中文). Still stuck? open a <a href="https://github.com/beihaili/sats4tokens/issues" target="_blank" rel="noopener">GitHub issue</a> (never share your private <code>/pay/…</code> link or API key).</p>
+    </section>
+  </main>
+  <script type="module" src="/guide.js?v=20261211"></script>
+</body>
+</html>
