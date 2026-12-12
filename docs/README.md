@@ -3,7 +3,7 @@
 | doc | for |
 |---|---|
 | [User guide](user-guide.md) | buying a key with Lightning, Cashu (or USDT/USDC, where the shop turns it on) and using it (OpenAI SDK, curl, Claude Code) |
-| [App & model setup guide](apps.md) ([中文版](apps.zh.md)) | step-by-step setup for Claude Desktop, Claude Code, Codex CLI, DeepSeek / Gemini / Kimi / GLM / Grok, CC Switch, OpenCode, OpenClaw, Cursor, Cline, Chatbox, SDKs, Images API, and troubleshooting (also served live at `/guide` and `/guide/zh`) |
+| [App & model setup guide](apps.md) ([中文版](apps.zh.md)) | step-by-step setup for Claude Desktop, Claude Code, Codex CLI, DeepSeek / Qwen / Gemini / Grok / MiniMax, CC Switch, OpenCode, OpenClaw, Cursor, Cline, Chatbox, SDKs, Images API, and troubleshooting (also served live at `/guide` and `/guide/zh`) |
 | [Self-hosting](self-hosting.md) | running your own shop in front of a new-api relay: setup, mint choice, HTTPS, backups, withdrawals, upgrades |
 | [HTTP API](api.md) | every endpoint the gateway serves, with request / response shapes |
 | [Agent example](../examples/agent-buy-key.ts) | a script (no dependencies) that buys and pays for a key: `node examples/agent-buy-key.ts 1 [cashu-token]` |

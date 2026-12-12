@@ -100,7 +100,8 @@ test('web/guide.js builds valid snippets for Claude, Codex, DeepSeek/Other, Open
     assert.ok(s.deepseekCurl.includes('"model":"deepseek-v4-pro"'));
     assert.ok(s.deepseekPython.includes('model="deepseek-v4-pro"'));
     assert.ok(JSON.parse(s.opencodeJson).provider.sats4tokens.models['deepseek-v4-pro']);
-    assert.equal(JSON.parse(s.openclawJson).models.providers['sats4tokens-claude'].baseUrl, 'https://sats4tokens.example');
+    assert.equal(JSON.parse(s.opencodeJson).model, 'sats4tokens/deepseek-v4-pro');
+    assert.equal(JSON.parse(s.openclawJson).agents.defaults.model.primary, 'sats4tokens/deepseek-v4-pro');
     assert.equal(JSON.parse(s.ccSwitchFailover).settingsConfig.env.ANTHROPIC_BASE_URL, 'https://sats4tokens.example');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -114,9 +115,13 @@ test('src/server.ts wires /guide, /guide/zh, /apps, /apps/zh and EN/ZH docs exis
 
   const en = readFile('docs', 'apps.md');
   const zh = readFile('docs', 'apps.zh.md');
-  for (const token of ['Claude Desktop', 'Claude Code', 'Codex', 'DeepSeek', 'Gemini', 'Kimi', 'CC Switch', 'OpenCode', 'OpenClaw', 'Cursor', 'Cline']) {
+  for (const token of ['Claude Desktop', 'Claude Code', 'Codex', 'DeepSeek', 'Qwen', 'Gemini', 'Grok', 'MiniMax', 'CC Switch', 'OpenCode', 'OpenClaw', 'Cursor', 'Cline']) {
     assert.ok(en.includes(token), `docs/apps.md missing ${token}`);
     assert.ok(zh.includes(token), `docs/apps.zh.md missing ${token}`);
+  }
+  for (const stale of ['kimi-k3', 'glm-5.3', 'gemini-3.1-pro']) {
+    assert.equal(en.includes(stale), false, `docs/apps.md still references ${stale}`);
+    assert.equal(zh.includes(stale), false, `docs/apps.zh.md still references ${stale}`);
   }
   assert.ok(en.includes('apps.zh.md'));
   assert.ok(zh.includes('apps.md'));

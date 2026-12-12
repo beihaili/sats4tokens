@@ -1,6 +1,6 @@
 // Interactive App Setup Guide (/guide & /guide/zh): live model defaults, optional local-only key preview,
 // OS switcher, DeepSeek & multi-model picker, and ready-to-copy configs for Claude Desktop, Claude Code,
-// Codex CLI, CC Switch, OpenCode, OpenClaw, DeepSeek/Gemini/Kimi/GLM/Grok, Cursor/Cline/Chatbox/Open WebUI,
+// Codex CLI, DeepSeek/Qwen/Gemini/Grok/MiniMax, CC Switch, OpenCode, OpenClaw, Cursor/Cline/Chatbox/Open WebUI,
 // SDKs, curl, and Image Generation.
 import {
   CC_DEFAULT, CC_SMALL, CODEX_DEFAULT, CHAT_DEFAULT,
@@ -49,30 +49,31 @@ function failoverSnippetFor(_toolId, { base, key, model, smallModel, brand } = {
 }
 
 export const GUIDE_APPS = [
-  { id: 'claude-desktop', name: 'Claude Desktop', tag: 'GUI App', protocol: 'anthropic' },
-  { id: 'claude-code', name: 'Claude Code', tag: 'Terminal / VS Code', protocol: 'anthropic' },
-  { id: 'codex', name: 'Codex CLI & App', tag: 'OpenAI Responses', protocol: 'openai' },
-  { id: 'deepseek-models', name: 'DeepSeek & More', tag: 'DeepSeek / Gemini / Kimi / GLM', protocol: 'openai' },
+  { id: 'claude-desktop', name: 'Claude Desktop', tag: 'GUI App (Claude)', protocol: 'anthropic' },
+  { id: 'claude-code', name: 'Claude Code', tag: 'Official CLI (Claude)', protocol: 'anthropic' },
+  { id: 'codex', name: 'Codex CLI & App', tag: 'Official CLI (GPT)', protocol: 'openai' },
+  { id: 'deepseek-models', name: 'DeepSeek & More', tag: 'All Apps & SDKs', protocol: 'openai' },
   { id: 'cc-switch', name: 'CC Switch', tag: 'Multi-App / Failover', protocol: 'both' },
-  { id: 'opencode', name: 'OpenCode', tag: 'Dual-Provider TUI', protocol: 'both' },
-  { id: 'openclaw', name: 'OpenClaw', tag: 'Agent Gateway', protocol: 'both' },
-  { id: 'openai-apps', name: 'Cursor, Cline & Chat Apps', tag: 'OpenAI-Compatible', protocol: 'openai' },
-  { id: 'code', name: 'SDKs, curl & Images', tag: 'Python / Node / HTTP', protocol: 'both' },
+  { id: 'opencode', name: 'OpenCode', tag: 'DeepSeek / Qwen / Grok', protocol: 'openai' },
+  { id: 'openclaw', name: 'OpenClaw', tag: 'Agent Gateway', protocol: 'openai' },
+  { id: 'openai-apps', name: 'Cursor, Cline & Chat Apps', tag: 'DeepSeek / Qwen / Gemini', protocol: 'openai' },
+  { id: 'code', name: 'SDKs, curl & Images', tag: 'Python / Node / HTTP', protocol: 'openai' },
 ];
 
 const APP_IDS = new Set(GUIDE_APPS.map((a) => a.id));
 
 const CLAUDE_SONNET_PREF = ['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6'];
-const DEEPSEEK_PREF = ['deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4-flash', 'deepseek-v4.1-flash-uncensored'];
-const IMAGE_PREF = ['gpt-image-2', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'grok-imagine-image'];
+const DEEPSEEK_PREF = ['deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash-uncensored', 'qwen3.8-max', 'gemini-3.8-flash', 'grok-4.7'];
+const IMAGE_PREF = ['gpt-image-2', 'grok-imagine-image', 'grok-imagine-image-quality'];
 
 export const OTHER_MODEL_PRESETS = [
   { id: 'deepseek-flash', label: 'DeepSeek Flash' },
   { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
-  { id: 'gemini-3.1-pro', label: 'Gemini 3.1 Pro' },
-  { id: 'kimi-k3', label: 'Kimi K3' },
-  { id: 'glm-5.3', label: 'GLM 5.3' },
+  { id: 'deepseek-v4.1-flash-uncensored', label: 'DeepSeek V4.1 Uncensored' },
+  { id: 'qwen3.8-max', label: 'Qwen 3.8 Max' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
   { id: 'grok-4.7', label: 'Grok 4.7' },
+  { id: 'minimax-m3', label: 'MiniMax M3' },
 ];
 
 export function pickSonnetClaude(list = []) {
@@ -85,7 +86,7 @@ export function pickDeepSeekModel(list = []) {
   const names = new Set((list || []).map((m) => (typeof m === 'string' ? m : m?.model)).filter(Boolean));
   for (const id of DEEPSEEK_PREF) if (names.has(id)) return id;
   if (Array.isArray(list)) {
-    const hit = list.find((m) => m?.perCall === undefined && /deepseek/i.test(m?.model || ''));
+    const hit = list.find((m) => m?.perCall === undefined && !/^(claude-|gpt-)/i.test(m?.model || ''));
     if (hit?.model) return hit.model;
   }
   return 'deepseek-flash';
@@ -140,8 +141,8 @@ export function buildGuideSnippets({
   const codex = String(codexModel || '').trim() || CODEX_DEFAULT;
   const chat = String(chatModel || '').trim() || CHAT_DEFAULT;
   const other = String(otherModel || '').trim() || chat || 'deepseek-flash';
+  const fallbackOther = other === 'deepseek-flash' ? 'qwen3.8-max' : 'deepseek-flash';
   const img = String(imageModel || '').trim() || 'gpt-image-2';
-  const claudeSlug = `${b.slug}-claude`;
 
   const claudeCodeBash = [
     `export ANTHROPIC_BASE_URL="${shellDoubleQuote(apiRoot)}"`,
@@ -232,17 +233,16 @@ export function buildGuideSnippets({
     brand,
   }).text;
 
-  // OpenCode uses Vercel AI SDK adapters: @ai-sdk/openai-compatible AND @ai-sdk/anthropic both expect baseURL with /v1.
-  const opencodeModelsOpenai = { [codex]: { name: codex } };
-  if (other !== codex) opencodeModelsOpenai[other] = { name: other };
-  if (chat !== codex && chat !== other) opencodeModelsOpenai[chat] = { name: chat };
-  const opencodeModelsClaude = { [cc]: { name: cc } };
-  if (sonnet !== cc) opencodeModelsClaude[sonnet] = { name: sonnet };
-  if (haiku !== cc && haiku !== sonnet) opencodeModelsClaude[haiku] = { name: haiku };
-
+  // OpenCode uses all-client OpenAI-compatible models today (DeepSeek / Qwen / Gemini / Grok / MiniMax).
+  const opencodeModels = {
+    [other]: { name: other },
+    [fallbackOther]: { name: fallbackOther },
+    'gemini-3.8-flash': { name: 'gemini-3.8-flash' },
+    'grok-4.7': { name: 'grok-4.7' },
+  };
   const opencodeJson = JSON.stringify({
     $schema: 'https://opencode.ai/config.json',
-    model: `${claudeSlug}/${cc}`,
+    model: `${b.slug}/${other}`,
     provider: {
       [b.slug]: {
         npm: '@ai-sdk/openai-compatible',
@@ -251,41 +251,24 @@ export function buildGuideSnippets({
           baseURL: apiBase,
           apiKey: `{env:${b.envKey}}`,
         },
-        models: opencodeModelsOpenai,
-      },
-      [claudeSlug]: {
-        npm: '@ai-sdk/anthropic',
-        name: `${b.name} Claude`,
-        options: {
-          baseURL: apiBase,
-          apiKey: `{env:${b.envKey}}`,
-          setCacheKey: true,
-        },
-        models: opencodeModelsClaude,
+        models: opencodeModels,
       },
     },
   }, null, 2);
 
-  // OpenClaw separates OpenAI-compatible (/v1) and Anthropic Messages (root URL, no /v1).
-  const openclawOpenaiModels = [
-    { id: codex, name: codex, input: ['text', 'image'], contextWindow: 272000 },
+  // OpenClaw uses all-client OpenAI-compatible models today (DeepSeek / Qwen / Gemini / Grok / MiniMax).
+  const openclawModels = [
+    { id: other, name: other, input: ['text'], contextWindow: 128000 },
+    { id: fallbackOther, name: fallbackOther, input: ['text'], contextWindow: 128000 },
+    { id: 'gemini-3.8-flash', name: 'gemini-3.8-flash', input: ['text', 'image'], contextWindow: 128000 },
+    { id: 'grok-4.7', name: 'grok-4.7', input: ['text'], contextWindow: 128000 },
   ];
-  if (other !== codex) {
-    openclawOpenaiModels.push({ id: other, name: other, input: ['text'], contextWindow: 128000 });
-  }
-  const openclawClaudeModels = [
-    { id: cc, name: cc, input: ['text', 'image'], contextWindow: 200000 },
-  ];
-  if (sonnet !== cc) {
-    openclawClaudeModels.push({ id: sonnet, name: sonnet, input: ['text', 'image'], contextWindow: 200000 });
-  }
-
   const openclawJson = JSON.stringify({
     agents: {
       defaults: {
         model: {
-          primary: `${b.slug}/${codex}`,
-          fallbacks: [`${claudeSlug}/${cc}`, `${b.slug}/${other}`],
+          primary: `${b.slug}/${other}`,
+          fallbacks: [`${b.slug}/${fallbackOther}`, `${b.slug}/gemini-3.8-flash`],
         },
       },
     },
@@ -296,13 +279,7 @@ export function buildGuideSnippets({
           baseUrl: apiBase,
           apiKey: `\${${b.envKey}}`,
           api: 'openai-completions',
-          models: openclawOpenaiModels,
-        },
-        [claudeSlug]: {
-          baseUrl: apiRoot,
-          apiKey: `\${${b.envKey}}`,
-          api: 'anthropic-messages',
-          models: openclawClaudeModels,
+          models: openclawModels,
         },
       },
     },
@@ -357,22 +334,21 @@ export function buildGuideSnippets({
   const openaiAppsFields = [
     `Base URL:  ${apiBase}`,
     `API Key:   ${apiKey}`,
-    `Model:     ${chat}`,
+    `Model:     ${other}`,
   ].join('\n');
 
   const curlOpenAI = [
     `curl ${apiBase}/chat/completions \\`,
     `  -H "Authorization: Bearer ${shellDoubleQuote(apiKey)}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -d '{"model":"${chat}","messages":[{"role":"user","content":"Reply OK only"}],"max_tokens":16}'`,
+    `  -d '{"model":"${other}","messages":[{"role":"user","content":"Reply OK only"}],"max_tokens":32}'`,
   ].join('\n');
 
-  const curlAnthropic = [
-    `curl ${apiRoot}/v1/messages \\`,
-    `  -H "x-api-key: ${shellDoubleQuote(apiKey)}" \\`,
-    `  -H "anthropic-version: 2023-06-01" \\`,
+  const curlStreaming = [
+    `curl -N ${apiBase}/chat/completions \\`,
+    `  -H "Authorization: Bearer ${shellDoubleQuote(apiKey)}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -d '{"model":"${cc}","max_tokens":16,"messages":[{"role":"user","content":"Reply OK only"}]}'`,
+    `  -d '{"model":"${other}","stream":true,"messages":[{"role":"user","content":"Count 1 to 5"}]}'`,
   ].join('\n');
 
   const pythonOpenAI = [
@@ -381,29 +357,14 @@ export function buildGuideSnippets({
     'client = OpenAI(',
     `    base_url="${apiBase}",`,
     `    api_key="${apiKey}",`,
+    '    timeout=120.0,',
     ')',
     '',
     'r = client.chat.completions.create(',
-    `    model="${chat}",`,
+    `    model="${other}",`,
     '    messages=[{"role": "user", "content": "Reply OK only"}],',
     ')',
     'print(r.choices[0].message.content)',
-  ].join('\n');
-
-  const pythonAnthropic = [
-    'import anthropic',
-    '',
-    'client = anthropic.Anthropic(',
-    `    base_url="${apiRoot}",`,
-    `    api_key="${apiKey}",`,
-    ')',
-    '',
-    'msg = client.messages.create(',
-    `    model="${cc}",`,
-    '    max_tokens=1024,',
-    '    messages=[{"role": "user", "content": "Reply OK only"}],',
-    ')',
-    'print(msg.content[0].text)',
   ].join('\n');
 
   const nodeOpenAI = [
@@ -412,10 +373,11 @@ export function buildGuideSnippets({
     'const client = new OpenAI({',
     `  baseURL: "${apiBase}",`,
     `  apiKey: "${apiKey}",`,
+    '  timeout: 120_000,',
     '});',
     '',
     'const res = await client.chat.completions.create({',
-    `  model: "${chat}",`,
+    `  model: "${other}",`,
     '  messages: [{ role: "user", content: "Reply OK only" }],',
     '});',
     'console.log(res.choices[0].message.content);',
@@ -449,9 +411,8 @@ export function buildGuideSnippets({
     deepseekNode,
     openaiAppsFields,
     curlOpenAI,
-    curlAnthropic,
+    curlStreaming,
     pythonOpenAI,
-    pythonAnthropic,
     nodeOpenAI,
     curlImage,
   };
@@ -615,13 +576,11 @@ export function mountGuide() {
 
     // OpenAI-compatible apps
     setField('oai-fields', s.openaiAppsFields);
-    setField('cline-anthropic-url', s.apiRoot);
 
     // SDKs, curl & images
     setField('curl-openai', s.curlOpenAI);
-    setField('curl-anthropic', s.curlAnthropic);
+    setField('curl-streaming', s.curlStreaming);
     setField('py-openai', s.pythonOpenAI);
-    setField('py-anthropic', s.pythonAnthropic);
     setField('node-openai', s.nodeOpenAI);
     setField('curl-image', s.curlImage);
 
@@ -762,8 +721,8 @@ export function mountGuide() {
       state.sonnetModel = pickSonnetClaude(list);
       state.haikuModel = pickSmallClaude(list);
       state.codexModel = pickDefaultModel('codex', list);
-      state.chatModel = pickDefaultModel('code', list);
       state.otherModel = pickDeepSeekModel(list);
+      state.chatModel = state.otherModel;
       state.imageModel = pickImageModel(list);
 
       const fillSelect = (sel, items, current) => {
@@ -783,13 +742,16 @@ export function mountGuide() {
       const gptModels = list
         .filter((m) => m?.perCall === undefined && /^gpt-/i.test(m?.model || ''))
         .map((m) => m.model);
-      const allChatModels = list
-        .filter((m) => m?.perCall === undefined && m?.model)
+      // Only populate all-client models (non-Claude/GPT) into the third-party/general selector
+      const generalModels = list
+        .filter((m) => m?.perCall === undefined && m?.model && !/^(claude-|gpt-|codex-)/i.test(m.model))
         .map((m) => m.model);
+      const fallbackAll = list.filter((m) => m?.perCall === undefined && m?.model).map((m) => m.model);
+      const chatList = generalModels.length ? generalModels : fallbackAll;
 
       fillSelect(ccSelect, claudeModels, state.ccModel);
       fillSelect(codexSelect, gptModels, state.codexModel);
-      fillSelect(chatSelect, allChatModels, state.otherModel);
+      fillSelect(chatSelect, chatList, state.otherModel);
 
       if (ccSelect?.value) state.ccModel = ccSelect.value;
       if (codexSelect?.value) state.codexModel = codexSelect.value;
@@ -798,8 +760,7 @@ export function mountGuide() {
         state.otherModel = chatSelect.value;
       }
 
-      // Highlight active chip if it matches a preset; keep all presets clickable
-      const liveSet = new Set(allChatModels);
+      const liveSet = new Set(chatList);
       const chipsWrap = $('#other-model-chips');
       if (chipsWrap) {
         const availablePresets = OTHER_MODEL_PRESETS.filter((p) => liveSet.has(p.id));
