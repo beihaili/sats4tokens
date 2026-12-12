@@ -48,6 +48,13 @@ input, textarea, select { font: inherit; color: inherit; background: var(--bg); 
 .wallet-row b { font-variant-numeric: tabular-nums; }
 .wallet-row .linkish { margin-left: auto; }
 .wallet-row .icon { margin-left: auto; }
+.wallet-key { flex-wrap: wrap; gap: 6px; }
+.wallet-key #key-hint { cursor: pointer; }
+.wallet-key .key-copy { margin-left: 0; color: var(--accent); font-weight: 600; text-decoration: none; }
+.wallet-key .key-copy:hover { text-decoration: underline; }
+.wallet > input.mono, .forget-confirm > input.mono {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px;
+}
 .bar { height: 4px; border-radius: 4px; background: var(--soft); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .4s; }
 .bar.low i { background: var(--accent); }
@@ -220,6 +227,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .forget-confirm p { margin: 0; }
 .forget-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .forget-actions .btn { flex: 1 1 auto; text-align: center; }
+.forget-actions .forget-copy { flex: 1 0 100%; }
 .toast { position: fixed; z-index: 40; left: 50%; bottom: 84px; transform: translateX(-50%);
   display: flex; align-items: center; gap: 12px; max-width: min(460px, calc(100vw - 24px));
   padding: 10px 14px; border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px;

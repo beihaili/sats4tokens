@@ -21,7 +21,7 @@
   <meta name="theme-color" content="#16171b" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/chat.css?v=20261203">
+  <link rel="stylesheet" href="/chat.css?v=20261211">
 </head>
 <body>
   <div class="app">
@@ -47,11 +47,15 @@
         <div id="bal-bar" class="bar"><i></i></div>
         <p id="bal-note" class="muted small" hidden></p>
         <button id="topup-open" class="btn accent" type="button">Top up with sats</button>
-        <div class="wallet-row small"><span id="key-hint" class="muted mono"></span>
-          <button id="key-forget" type="button" class="linkish">Switch key</button></div>
+        <div class="wallet-row wallet-key small">
+          <span id="key-hint" class="muted mono" title="Click to copy your full API key"></span>
+          <button id="key-copy" type="button" class="linkish key-copy" aria-label="Copy full API key">Copy</button>
+          <button id="key-forget" type="button" class="linkish">Switch key</button>
+        </div>
         <div id="forget-confirm" class="forget-confirm" hidden>
           <p class="small">Remove <span id="forget-hint" class="mono"></span> from this browser? Keep a copy — your key is your balance. Chats stay.</p>
           <div class="forget-actions">
+            <button id="forget-copy" type="button" class="btn small-btn forget-copy">Copy key</button>
             <button id="forget-exec" type="button" class="btn danger small-btn">Remove key</button>
             <button id="forget-cancel" type="button" class="btn small-btn">Keep it</button>
           </div>
@@ -138,6 +142,6 @@
     <p id="topup-msg" class="muted small" hidden></p>
   </dialog>
 
-  <script type="module" src="/chat.js?v=20261203"></script>
+  <script type="module" src="/chat.js?v=20261211"></script>
 </body>
 </html>

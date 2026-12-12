@@ -68,6 +68,14 @@ async function connect(k) {
   account = account ?? { offline: true };
 }
 
+function clearKeyCopyFallback(btn) {
+  const buttons = btn ? [btn] : [$('#key-copy'), $('#forget-copy')];
+  for (const b of buttons) {
+    b?._fallbackInput?.remove();
+    if (b) b._fallbackInput = null;
+  }
+}
+
 function drawWallet() {
   const onHero = !key && (!chat || !chat.messages.length);
   $('#wallet').hidden = !key;
@@ -76,6 +84,7 @@ function drawWallet() {
   $('#top-buy').hidden = !!key || onHero;
   $('#attach').hidden = !key; // free models take text only
   $('#forget-confirm').hidden = true;
+  clearKeyCopyFallback();
   if (!key) {
     $('#free-left').textContent = free.enabled ? `${free.left} / ${free.perDay} left` : 'off';
     const bar = $('#free-bar');
@@ -84,7 +93,7 @@ function drawWallet() {
     bar.className = 'bar' + (free.left === 0 ? ' out' : free.left <= 3 ? ' low' : '');
     return;
   }
-  $('#key-hint').textContent = 'Key sk-…' + key.slice(-4);
+  $('#key-hint').textContent = 'sk-…' + key.slice(-4);
   const own = account && !account.external && !account.offline;
   $('#topup-open').hidden = !own;
   $('#bal-refresh').hidden = !own;
@@ -766,12 +775,25 @@ $('#key-form').onsubmit = async (e) => {
     btn.textContent = 'Use it';
   }
 };
+$('#key-copy').onclick = (e) => {
+  if (!key) return;
+  void copyWithFeedback(key, e.currentTarget, { copied: 'Copied ✓', failed: 'Select below' });
+};
+$('#key-hint').onclick = () => { if (key) $('#key-copy').click(); };
+$('#forget-copy').onclick = (e) => {
+  if (!key) return;
+  void copyWithFeedback(key, e.currentTarget, { copied: 'Copied ✓', failed: 'Select below' });
+};
 $('#key-forget').onclick = () => {
   $('#forget-hint').textContent = 'sk-…' + key.slice(-4);
   $('#forget-confirm').hidden = !$('#forget-confirm').hidden;
-  if (!$('#forget-confirm').hidden) $('#forget-cancel').focus();
+  if ($('#forget-confirm').hidden) clearKeyCopyFallback($('#forget-copy'));
+  else $('#forget-cancel').focus();
 };
-$('#forget-cancel').onclick = () => { $('#forget-confirm').hidden = true; };
+$('#forget-cancel').onclick = () => {
+  $('#forget-confirm').hidden = true;
+  clearKeyCopyFallback($('#forget-copy'));
+};
 $('#forget-exec').onclick = () => {
   if (busy) busy.abort();
   key = '';
