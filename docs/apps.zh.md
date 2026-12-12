@@ -11,7 +11,7 @@
 
 | 模型系列 | 当前支持的客户端 | Base URL 怎么填 |
 |---|---|---|
-| **Claude 系列**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2` 等） | **目前仅限 Claude Code**（终端 / VS Code）与 **Claude Desktop**（CC Switch / 开发者模式）。暂不支持直接接入第三方通用客户端或裸 SDK（Cline、Cursor、Chatbox、Python/Node SDK、curl），后续将上线通用客户端可用的 Claude 通道。 | `https://relayups.example`（**不带 `/v1`**） |
+| **Claude 系列**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2` 等） | **目前仅限 Claude Code 客户端（命令行 CLI 或 VS Code / JetBrains IDE 插件）**。暂不支持第三方通用客户端、独立聊天软件或裸 SDK/curl（Cline、Cursor、Chatbox、Python/Node SDK），后续将上线通用客户端可用的 Claude 通道。 | `https://relayups.example`（**不带 `/v1`**） |
 | **GPT 系列**（`gpt-6-astra`、`gpt-6.1-sol`、`gpt-6.2-sol` 等） | **目前仅限 Codex CLI 与 Codex 桌面端**（`wire_api = "responses"`）。暂不支持直接接入第三方通用客户端或裸 SDK/curl，后续将上线通用客户端可用的 GPT 通道。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
 | **DeepSeek、Qwen 3.8、Gemini 3.8 Flash、Grok 4.7、MiniMax M3** | **全客户端与 SDK 通用**——Cursor、Cline、Roo Code、Chatbox、Cherry Studio、Open WebUI、OpenCode、OpenClaw、Python/Node SDK 与 curl 均可直接使用，无客户端限制。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
 | **图片生成**（`gpt-image-2`、`grok-imagine-image`） | OpenAI Images API（`/v1/images/generations`、`/v1/images/edits`）。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
@@ -20,7 +20,9 @@
 
 ---
 
-## 二、Claude 桌面 App（Claude Desktop · macOS / Windows）
+## 二、Claude 桌面 App（Claude Desktop · 当前受限）
+
+> **当前兼容提醒：** 为保障账号供给与通道稳定，目前 Claude 系列仅接受 **Claude Code 客户端（命令行或 IDE 插件）** 发起的请求。Claude Desktop 内的普通聊天模式在通用通道上线前可能会被拒绝；如需稳定使用 Claude，请优先使用下方 **第三节（Claude Code 命令行 / IDE 插件）**。
 
 **先分清：** Claude 桌面 App（图形界面，含 Chat / Code / Cowork）与终端版 Claude Code 的配置**互不共用**。在 CC Switch 左侧栏里，带桌面角标的「**Claude Desktop**」与终端「**Claude**」是两个独立页签。
 
@@ -349,7 +351,7 @@ curl https://relayups.example/v1/images/generations \
 
 | 现象 / 报错 | 原因与解决方法 |
 |---|---|
-| 在 Cursor / Cline / Chatbox / Python SDK / curl 里调 Claude 或 GPT 报 `403` / 客户端不支持 | 目前 Claude 与 GPT 通道仅限官方 **Claude Code / Claude Desktop**（Claude）与 **Codex CLI / Codex 桌面端**（GPT），通用通道计划后续上线。第三方客户端与 SDK 当前请选用 DeepSeek、Qwen、Gemini、Grok 或 MiniMax。 |
+| 在 Cursor / Cline / Chatbox / Python SDK / curl 里调 Claude 或 GPT 报 `403` / 客户端不支持 | 目前 Claude 与 GPT 通道仅限 **Claude Code（命令行 / IDE 插件）**（Claude）与 **Codex CLI / Codex 桌面端**（GPT），通用通道计划后续上线。第三方客户端与 SDK 当前请选用 DeepSeek、Qwen、Gemini、Grok 或 MiniMax。 |
 | `401 Invalid API Key` / `Unauthorized` | 检查 Key 首尾是否多复制了空格；Claude / Anthropic 客户端如果误在 `ANTHROPIC_BASE_URL` 末尾加了 `/v1`，请求会变成 `/v1/v1/messages` 导致失败。 |
 | `403 Insufficient quota`（仍有余额却被拒） | Claude Code 务必设置 `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096`（预扣机制）。若余额确实归零，打开原 `/pay/…` 收据页点击 **Top up this key**，原 Key 立刻恢复可用。 |
 | Codex 报 `stream closed before response.completed` 或 `404 /responses` | Codex Base URL 少了 `/v1`（或填成了 `/v1/responses`）。改为 `base_url = "https://relayups.example/v1"` + `wire_api = "responses"`。 |

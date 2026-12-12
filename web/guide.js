@@ -49,11 +49,11 @@ function failoverSnippetFor(_toolId, { base, key, model, smallModel, brand } = {
 }
 
 export const GUIDE_APPS = [
-  { id: 'claude-desktop', name: 'Claude Desktop', tag: 'GUI App (Claude)', protocol: 'anthropic' },
-  { id: 'claude-code', name: 'Claude Code', tag: 'Official CLI (Claude)', protocol: 'anthropic' },
+  { id: 'claude-code', name: 'Claude Code', tag: 'CLI & IDE Extension (Claude)', protocol: 'anthropic' },
   { id: 'codex', name: 'Codex CLI & App', tag: 'Official CLI (GPT)', protocol: 'openai' },
   { id: 'deepseek-models', name: 'DeepSeek & More', tag: 'All Apps & SDKs', protocol: 'openai' },
   { id: 'cc-switch', name: 'CC Switch', tag: 'Multi-App / Failover', protocol: 'both' },
+  { id: 'claude-desktop', name: 'Claude Desktop', tag: 'GUI App (Limited)', protocol: 'anthropic' },
   { id: 'opencode', name: 'OpenCode', tag: 'DeepSeek / Qwen / Grok', protocol: 'openai' },
   { id: 'openclaw', name: 'OpenClaw', tag: 'Agent Gateway', protocol: 'openai' },
   { id: 'openai-apps', name: 'Cursor, Cline & Chat Apps', tag: 'DeepSeek / Qwen / Gemini', protocol: 'openai' },
@@ -419,12 +419,12 @@ export function buildGuideSnippets({
 }
 
 function resolveInitialApp() {
-  if (typeof location === 'undefined') return 'claude-desktop';
+  if (typeof location === 'undefined') return 'claude-code';
   const param = new URLSearchParams(location.search).get('app')?.trim().toLowerCase();
   if (param && APP_IDS.has(param)) return param;
   const hash = location.hash.replace(/^#/, '').trim().toLowerCase();
   if (hash && APP_IDS.has(hash)) return hash;
-  return 'claude-desktop';
+  return 'claude-code';
 }
 
 function readSavedChatKey() {

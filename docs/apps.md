@@ -11,7 +11,7 @@ One prepaid API key works across every model on the gateway — no account, no K
 
 | Model family | Supported clients today | Base URL |
 |---|---|---|
-| **Claude** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) | **Claude Code** (terminal / VS Code) & **Claude Desktop** (CC Switch / Developer Mode) only. Third-party apps & raw SDKs (Cline, Cursor, Chatbox, Python/Node SDK, curl) are not yet supported on current Claude routes — general-API Claude routes are planned next. | `https://relayups.example` (**NO `/v1`**) |
+| **Claude** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) | **Claude Code (terminal CLI or VS Code / JetBrains IDE extension)** only. Third-party apps, standalone chat UIs, and raw SDKs/curl (Cline, Cursor, Chatbox, Python/Node SDK) are not yet supported on current Claude routes — general-API Claude routes are planned next. | `https://relayups.example` (**NO `/v1`**) |
 | **GPT** (`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`, etc.) | **Codex CLI** & **Codex Desktop** (`wire_api = "responses"`) only. Third-party apps & raw SDKs/curl are not yet supported on current GPT routes — general-API GPT routes are planned next. | `https://relayups.example/v1` (**WITH `/v1`**) |
 | **DeepSeek, Qwen 3.8, Gemini 3.8 Flash, Grok 4.7, MiniMax M3** | **All apps & SDKs** — Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl. No client restriction. | `https://relayups.example/v1` (**WITH `/v1`**) |
 | **Images** (`gpt-image-2`, `grok-imagine-image`) | OpenAI Images API (`/v1/images/generations`, `/v1/images/edits`). | `https://relayups.example/v1` (**WITH `/v1`**) |
@@ -20,7 +20,9 @@ Never paste a specific endpoint path (like `/v1/responses` or `/v1/chat/completi
 
 ---
 
-## 2. Claude Desktop (GUI App · macOS & Windows)
+## 2. Claude Desktop (GUI App · Limited Today)
+
+> **Compatibility heads-up:** To keep capacity stable, current Claude routes accept **Claude Code (terminal CLI or IDE extension)** only. Standalone Chat inside Claude Desktop may be rejected until general-API Claude routes launch — for guaranteed Claude access today, use **Section 3 (Claude Code CLI / IDE extension)** below.
 
 **Important distinction:** Claude Desktop (the GUI app with Chat / Code / Cowork) and Claude Code (the terminal CLI) use **separate** configs. In CC Switch, **Claude Desktop** and terminal **Claude** are two distinct sidebar tabs and do not share providers.
 
@@ -349,7 +351,7 @@ curl https://relayups.example/v1/images/generations \
 
 | Symptom | Cause & Fix |
 |---|---|
-| `403` / client rejected when calling Claude or GPT from Cursor, Cline, Chatbox, Python SDK, or curl | Current Claude & GPT routes accept official **Claude Code / Claude Desktop** (Claude) and **Codex CLI / Codex Desktop** (GPT) only (general-API routes coming soon). Use DeepSeek, Qwen, Gemini, Grok, or MiniMax in third-party apps & SDKs today. |
+| `403` / client rejected when calling Claude or GPT from Cursor, Cline, Chatbox, Python SDK, or curl | Current Claude & GPT routes accept **Claude Code (CLI / IDE extension)** (Claude) and **Codex CLI / Codex Desktop** (GPT) only (general-API routes coming soon). Use DeepSeek, Qwen, Gemini, Grok, or MiniMax in third-party apps & SDKs today. |
 | `401 Invalid API Key` / `Unauthorized` | Check for stray spaces in the key. On Claude/Anthropic clients, remove any trailing `/v1` from `ANTHROPIC_BASE_URL` (otherwise requests hit `/v1/v1/messages`). |
 | `403 Insufficient quota` on a key that still has credit | In Claude Code, set `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096` (upfront output reservation). If balance reached 0, top up in place on your `/pay/…` receipt link — the same key resumes immediately. |
 | Codex `stream closed before response.completed` or `404 /responses` | Missing `/v1` on Codex Base URL (or hardcoded `/v1/responses`). Use `base_url = "https://relayups.example/v1"` and `wire_api = "responses"`. |

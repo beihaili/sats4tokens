@@ -41,7 +41,7 @@
         </div>
       </div>
       <h1>Connect your apps to Sats4Tokens</h1>
-      <p class="tag">One prepaid API key works across Claude Code &amp; Claude Desktop (Claude models), Codex CLI &amp; Desktop (GPT models), and every OpenAI-compatible app or SDK (DeepSeek, Qwen 3.8, Gemini 3.8 Flash, Grok 4.7, MiniMax M3). Pick your app below and copy a working config.</p>
+      <p class="tag">One prepaid API key works across Claude Code CLI &amp; IDE extensions (Claude models), Codex CLI &amp; Desktop (GPT models), and every OpenAI-compatible app or SDK (DeepSeek, Qwen 3.8, Gemini 3.8 Flash, Grok 4.7, MiniMax M3). Pick your app below and copy a working config.</p>
       <div class="guide-hero-actions">
         <a class="button primary" href="/buy">Get a key (from €1) →</a>
         <a class="button" href="#troubleshooting">Troubleshooting</a>
@@ -57,8 +57,8 @@
       </div>
       <div class="guide-app-cards" style="margin-top:10px">
         <div class="guide-step-box">
-          <h4>Claude models → Official Claude clients only</h4>
-          <p class="hint">Current Claude routes accept <strong>Claude Code</strong> (terminal / VS Code) and <strong>Claude Desktop</strong> (via CC Switch / Developer Mode) only. Calling Claude from third-party apps or raw SDKs (Cline, Cursor, Chatbox, Python/Node SDK, curl) is not yet supported — general-API Claude routes are coming soon.</p>
+          <h4>Claude models → Claude Code (CLI / IDE) only</h4>
+          <p class="hint">To keep capacity stable, current Claude routes accept <strong>Claude Code</strong> (terminal CLI or VS Code / JetBrains IDE extension) only. Third-party apps, standalone chat UIs, and raw SDKs/curl (Cline, Cursor, Chatbox, Python/Node SDK) are not yet supported on current Claude routes — general-API Claude routes are planned next.</p>
         </div>
         <div class="guide-step-box">
           <h4>GPT models → Official Codex clients only</h4>
@@ -84,7 +84,7 @@
             <b>Anthropic / Claude URL</b>
             <span class="guide-tag">NO <code>/v1</code></span>
           </div>
-          <p class="hint">Claude Desktop, Claude Code, and CC Switch (<code>Claude Desktop</code> / <code>Claude</code> tabs).</p>
+          <p class="hint">Claude Code (CLI &amp; IDE extension) and CC Switch (<code>Claude</code> tab).</p>
           <div class="guide-copy-line">
             <code id="val-api-root">https://sats4tokens.example</code>
             <button type="button" class="guide-copy-btn" data-copy-target="val-api-root">Copy</button>
@@ -119,7 +119,7 @@
           </div>
         </label>
         <label class="guide-field">
-          <span>Claude model (Claude Code / Desktop)</span>
+          <span>Claude model (Claude Code CLI / IDE)</span>
           <select id="guide-cc-model" aria-label="Claude model">
             <option value="claude-sonnet-5-5">claude-sonnet-5-5</option>
           </select>
@@ -144,11 +144,11 @@
     <section class="card guide-apps-shell" aria-labelledby="apps-title">
       <h2 id="apps-title">Choose your app or model</h2>
       <div id="app-tabs" class="guide-app-tabs" role="tablist" aria-label="Supported apps">
-        <button type="button" role="tab" data-app="claude-desktop" class="on" aria-selected="true"><b>Claude Desktop</b><small>GUI App (Claude)</small></button>
-        <button type="button" role="tab" data-app="claude-code" aria-selected="false"><b>Claude Code</b><small>Official CLI (Claude)</small></button>
+        <button type="button" role="tab" data-app="claude-code" class="on" aria-selected="true"><b>Claude Code</b><small>CLI &amp; IDE Extension (Claude)</small></button>
         <button type="button" role="tab" data-app="codex" aria-selected="false"><b>Codex CLI &amp; App</b><small>Official CLI (GPT)</small></button>
         <button type="button" role="tab" data-app="deepseek-models" aria-selected="false"><b>DeepSeek &amp; More</b><small>All Apps &amp; SDKs</small></button>
         <button type="button" role="tab" data-app="cc-switch" aria-selected="false"><b>CC Switch</b><small>Multi-App / Failover</small></button>
+        <button type="button" role="tab" data-app="claude-desktop" aria-selected="false"><b>Claude Desktop</b><small>GUI App (Limited)</small></button>
         <button type="button" role="tab" data-app="opencode" aria-selected="false"><b>OpenCode</b><small>DeepSeek / Qwen / Grok</small></button>
         <button type="button" role="tab" data-app="openclaw" aria-selected="false"><b>OpenClaw</b><small>Agent Gateway</small></button>
         <button type="button" role="tab" data-app="openai-apps" aria-selected="false"><b>Cursor, Cline &amp; Chat</b><small>DeepSeek / Qwen / Gemini</small></button>
@@ -156,10 +156,13 @@
       </div>
 
       <!-- 1. Claude Desktop -->
-      <article class="app-panel" data-panel="claude-desktop" role="tabpanel">
+      <article class="app-panel" data-panel="claude-desktop" role="tabpanel" hidden>
         <div class="guide-panel-head">
           <h3>Claude Desktop (macOS &amp; Windows App)</h3>
-          <span class="guide-pill">Anthropic URL (no /v1)</span>
+          <span class="guide-pill warn-pill">Claude Code CLI / IDE recommended today</span>
+        </div>
+        <div class="warn" style="margin-bottom:12px">
+          <strong>Compatibility heads-up:</strong> Current Claude routes accept <strong>Claude Code (terminal CLI or IDE extension)</strong> only. Standalone Chat inside Claude Desktop may be rejected until general-API Claude routes launch — for reliable Claude access today, use the <a href="#app-tabs" data-jump-app="claude-code">Claude Code</a> tab.
         </div>
         <p class="hint"><strong>Important distinction:</strong> Claude Desktop (the GUI app with Chat / Code / Cowork tabs) and Claude Code (the terminal CLI) store separate configs. In CC Switch they are two distinct sidebar tabs (<strong>Claude Desktop</strong> vs <strong>Claude</strong>) and do not share providers.</p>
 
@@ -207,7 +210,7 @@
       </article>
 
       <!-- 2. Claude Code -->
-      <article class="app-panel" data-panel="claude-code" role="tabpanel" hidden>
+      <article class="app-panel" data-panel="claude-code" role="tabpanel">
         <div class="guide-panel-head">
           <h3>Claude Code (Terminal CLI &amp; VS Code Extension)</h3>
           <span class="guide-pill">Anthropic URL (no /v1) · Official Claude Client</span>
@@ -524,9 +527,9 @@
             <tr><th>Use case</th><th>Recommended model</th><th>Supported clients today</th><th>Base URL</th></tr>
           </thead>
           <tbody>
-            <tr><td>Claude flagship coding</td><td><code id="tbl-cc-main">claude-sonnet-5-5</code></td><td>Claude Code / Claude Desktop only</td><td><code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>)</td></tr>
-            <tr><td>Claude daily / balanced</td><td><code id="tbl-cc-sonnet">claude-sonnet-5-5</code></td><td>Claude Code / Claude Desktop only</td><td><code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>)</td></tr>
-            <tr><td>Claude background / Haiku slot</td><td><code id="tbl-cc-haiku">claude-haiku-5-5</code></td><td>Claude Code / Claude Desktop only</td><td><code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>)</td></tr>
+            <tr><td>Claude flagship coding</td><td><code id="tbl-cc-main">claude-sonnet-5-5</code></td><td>Claude Code (CLI / IDE extension) only</td><td><code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>)</td></tr>
+            <tr><td>Claude daily / balanced</td><td><code id="tbl-cc-sonnet">claude-sonnet-5-5</code></td><td>Claude Code (CLI / IDE extension) only</td><td><code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>)</td></tr>
+            <tr><td>Claude background / Haiku slot</td><td><code id="tbl-cc-haiku">claude-haiku-5-5</code></td><td>Claude Code (CLI / IDE extension) only</td><td><code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>)</td></tr>
             <tr><td>Codex / GPT flagship</td><td><code id="tbl-codex-main">gpt-6-astra</code></td><td>Codex CLI / Codex Desktop only</td><td><code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>)</td></tr>
             <tr><td>DeepSeek, Qwen, Gemini, Grok, MiniMax</td><td><code id="tbl-chat-fast">deepseek-flash</code></td><td><strong>All apps &amp; SDKs</strong> (Cursor, Cline, Chatbox, OpenCode, OpenClaw, Python/Node/curl)</td><td><code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>)</td></tr>
             <tr><td>Image generation</td><td><code id="tbl-image-main">gpt-image-2</code></td><td>OpenAI Images API (<code>/v1/images/generations</code>)</td><td><code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>)</td></tr>
@@ -540,7 +543,7 @@
       <h2 id="faq-title">Troubleshooting common errors</h2>
       <details>
         <summary>403 / Client rejected when calling Claude or GPT from Cursor, Cline, Chatbox, Python SDK, or curl</summary>
-        <p>Current Claude and GPT routes only accept official <strong>Claude Code / Claude Desktop</strong> (for Claude) and <strong>Codex CLI / Codex Desktop</strong> (for GPT). General third-party API channels for Claude and GPT are planned next. In the meantime, use <strong>DeepSeek</strong> (<code>deepseek-flash</code>, <code>deepseek-v4-pro</code>), <strong>Qwen</strong> (<code>qwen3.8-max</code>), <strong>Gemini</strong> (<code>gemini-3.8-flash</code>), <strong>Grok</strong> (<code>grok-4.7</code>), or <strong>MiniMax</strong> (<code>minimax-m3</code>) in Cursor, Cline, Chatbox, OpenCode, OpenClaw, and custom SDKs.</p>
+        <p>Current Claude and GPT routes only accept <strong>Claude Code (CLI or IDE extension)</strong> (for Claude) and <strong>Codex CLI / Codex Desktop</strong> (for GPT). General third-party API channels for Claude and GPT are planned next. In the meantime, use <strong>DeepSeek</strong> (<code>deepseek-flash</code>, <code>deepseek-v4-pro</code>), <strong>Qwen</strong> (<code>qwen3.8-max</code>), <strong>Gemini</strong> (<code>gemini-3.8-flash</code>), <strong>Grok</strong> (<code>grok-4.7</code>), or <strong>MiniMax</strong> (<code>minimax-m3</code>) in Cursor, Cline, Chatbox, OpenCode, OpenClaw, and custom SDKs.</p>
       </details>
       <details>
         <summary>401 Invalid API Key / Unauthorized</summary>
@@ -577,7 +580,7 @@
       <h2 id="checklist-title">60-second setup checklist</h2>
       <ul id="guide-checklist" class="guide-checklist">
         <li><label><input type="checkbox" data-check-id="key"><span>Bought a key on <a href="/buy">/buy</a> (or claimed a <a href="/claim">/claim</a> trial) and bookmarked the private <code>/pay/…</code> receipt URL.</span></label></li>
-        <li><label><input type="checkbox" data-check-id="compat"><span>Matched model to client: Claude → Claude Code / Claude Desktop, GPT → Codex, DeepSeek / Qwen / Gemini / Grok / MiniMax → any app or SDK.</span></label></li>
+        <li><label><input type="checkbox" data-check-id="compat"><span>Matched model to client: Claude → Claude Code (CLI / IDE extension), GPT → Codex, DeepSeek / Qwen / Gemini / Grok / MiniMax → any app or SDK.</span></label></li>
         <li><label><input type="checkbox" data-check-id="url"><span>Matched the Base URL to the protocol: <code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>) for Anthropic/Claude, <code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>) for Codex &amp; OpenAI-compatible apps.</span></label></li>
         <li><label><input type="checkbox" data-check-id="restart"><span>Restarted the app cleanly (<code>⌘Q</code> / tray Quit for Claude Desktop &amp; Codex Desktop, or opened a fresh terminal for CLI) and verified with <code>Reply OK only</code>.</span></label></li>
       </ul>
