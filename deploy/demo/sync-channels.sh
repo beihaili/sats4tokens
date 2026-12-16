@@ -78,8 +78,10 @@ q() { printf "REPLACE INTO options (\`key\`, value) VALUES ('%s', '%s');\n" "$1"
   fi
   # since 2026-10-04 this is the official BHBTC EU relay: no "demo" wording in anything users see
   q SystemName "BHBTC Relay · Europe"
-  # Notice = Markdown paragraphs separated by a blank line; newest announcement under the standing intro line.
-  q Notice "$(printf '%s\n\n%s' "🇪🇺 BHBTC Relay Europe. Prices in EUR. Top up with Lightning or native USDC on Base or Solana. No account details, no KYC." "📉 Dec 2026: Claude and GPT prices reduced by ~23% across the catalog, with updated upstream routes and flagship models. See Pricing for live € per 1M tokens.")"
+  # Preserve live DB Notice unless an explicit server-local secrets/eu-notice.md override is present.
+  if [ -s secrets/eu-notice.md ]; then
+    q Notice "$(sed "s/'/''/g" secrets/eu-notice.md)"
+  fi
   # API key groups: every user here is in "default". Production's extra group offers (e.g. a video-model trial
   # group for default users) don't apply to this relay, so a new key only offers "default", described in English.
   q UserUsableGroups '{"default":"All-in-one: GPT + Claude + images + early access"}'

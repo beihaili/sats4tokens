@@ -36,7 +36,10 @@ BACKUP_DIR = Path(os.environ.get("EU_BACKUP_DIR", "/root/eu-backups"))
 GATEWAY_URL = os.environ.get("GATEWAY_URL", "http://127.0.0.1:8531").rstrip("/")
 EU_PRICING_URL = os.environ.get("EU_PRICING_URL", "http://127.0.0.1:8530/api/pricing")
 CN_PRICING_URL = os.environ.get("CN_PRICING_URL", "http://127.0.0.1:3000/api/pricing")
-EU_LOCAL_MODEL = os.environ.get("EU_LOCAL_MODEL", "deepseek-v4.1-flash-uncensored")
+EU_LOCAL_MODEL = os.environ.get("EU_LOCAL_MODEL", "")
+PROBE_EXEMPT_MODELS = {
+    m.strip() for m in os.environ.get("PROBE_EXEMPT_MODELS", "claude-haiku-4-5").split(",") if m.strip()
+}
 MYSQL_CONTAINER = os.environ.get("MYSQL_CONTAINER", "cashu-demo-mysql")
 COMPARE_STALE_DAYS = int(os.environ.get("COMPARE_STALE_DAYS", "30"))
 PAT_WARN_DAYS = int(os.environ.get("PAT_WARN_DAYS", "14"))
@@ -252,6 +255,120 @@ def check_catalog_drift(warns: list[str]) -> dict[str, Any]:
     }
 
 
+def check_disk(warns: list[str], fails: list[str]) -> dict[str, Any]:
+    rc, out, _ = run_cmd(["df", "--output=pcent,avail", "/"])
+    lines = [l.strip() for l in out.splitlines() if l.strip()]
+    if rc != 0 or len(lines) < 2:
+        warns.append("disk usage unreadable")
+        return {"checked": False}
+    parts = lines[-1].split()
+    pct = int(re.sub(r"[^0-9]", "", parts[0]) or "0")
+    avail_gb = round(int(parts[1]) / (1024 * 1024), 1) if len(parts) >= 2 and parts[1].isdigit() else None
+    if pct >= 85:
+        fails.append(f"disk / {pct}% (>=85%)")
+    elif pct >= 75:
+        warns.append(f"disk / {pct}% (>=75%)")
+    return {"checked": True, "used_pct": pct, "avail_gb": avail_gb}
+
+
+def check_routing_and_probe_health(warns: list[str], fails: list[str]) -> dict[str, Any]:
+    sql = """
+SELECT 'S3', id, models FROM channels WHERE status = 3 ORDER BY id;
+SELECT 'AB', id FROM channels WHERE status = 1 AND auto_ban = 1 ORDER BY id;
+SELECT 'DEF', a.model, GROUP_CONCAT(DISTINCT a.channel_id ORDER BY a.channel_id)
+FROM abilities a JOIN channels c ON c.id = a.channel_id
+WHERE a.`group`='default' AND a.enabled=1 AND c.status=1
+GROUP BY a.model ORDER BY a.model;
+SELECT 'PRB', a.model, GROUP_CONCAT(DISTINCT a.channel_id ORDER BY a.channel_id)
+FROM abilities a JOIN channels c ON c.id = a.channel_id
+WHERE a.`group`='internal-status-probe' AND a.enabled=1 AND c.status=1
+GROUP BY a.model ORDER BY a.model;
+"""
+    rc, out, err = run_cmd([
+        "docker", "exec", "-i", MYSQL_CONTAINER, "sh", "-c",
+        'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot -N -B newapi',
+    ], stdin_data=sql)
+    if rc != 0:
+        warns.append("routing/probe SQL unreadable")
+        return {"checked": False, "error": err[:120]}
+
+    s3_ids: list[int] = []
+    ab_ids: set[str] = set()
+    def_m: dict[str, list[str]] = {}
+    prb_m: dict[str, list[str]] = {}
+    for line in out.splitlines():
+        parts = line.split("\t")
+        if not parts:
+            continue
+        tag = parts[0]
+        if tag == "S3" and len(parts) >= 2 and parts[1].isdigit():
+            s3_ids.append(int(parts[1]))
+        elif tag == "AB" and len(parts) >= 2:
+            ab_ids.add(parts[1])
+        elif tag == "DEF" and len(parts) >= 3:
+            def_m[parts[1]] = [x for x in parts[2].split(",") if x]
+        elif tag == "PRB" and len(parts) >= 3:
+            prb_m[parts[1]] = [x for x in parts[2].split(",") if x]
+
+    if s3_ids:
+        warns.append(f"auto-disabled channels status=3 ({','.join(f'ch{i}' for i in s3_ids)})")
+
+    exempt = set(PROBE_EXEMPT_MODELS)
+    if EU_LOCAL_MODEL:
+        exempt.add(EU_LOCAL_MODEL)
+    probe_gap = sorted(set(def_m) - set(prb_m) - exempt)
+    if probe_gap:
+        warns.append(f"probe coverage gap {len(probe_gap)} ({','.join(probe_gap[:4])})")
+
+    single_autoban = sorted(
+        f"ch{cid}" for cid in ab_ids
+        if any(cs == [cid] for cs in def_m.values()) or any(cs == [cid] for cs in prb_m.values())
+    )
+    if single_autoban:
+        warns.append(f"single-route auto_ban=1 ({','.join(single_autoban)})")
+
+    mh_info: dict[str, Any] = {"checked": False}
+    mh_path = STACK_DIR / "model-health.json"
+    if mh_path.is_file():
+        try:
+            mh = json.loads(mh_path.read_text(encoding="utf-8", errors="replace"))
+            models = mh.get("models", mh) if isinstance(mh, dict) else {}
+            failing = sorted(
+                k for k, v in models.items()
+                if isinstance(v, dict) and (v.get("fails", 0) > 0 or v.get("disabled"))
+            )
+            now_utc = dt.datetime.now(dt.timezone.utc)
+            stale: list[str] = []
+            for k in sorted(prb_m):
+                v = models.get(k)
+                if not isinstance(v, dict):
+                    continue
+                ts = v.get("last_ok") or v.get("last_fail")
+                if ts:
+                    try:
+                        t_dt = dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                        if (now_utc - t_dt).total_seconds() > 8 * 3600:
+                            stale.append(k)
+                    except Exception:
+                        pass
+            if failing:
+                warns.append(f"model-health failing {len(failing)} ({','.join(failing[:4])})")
+            if stale:
+                warns.append(f"model-health stale >8h {len(stale)} ({','.join(stale[:4])})")
+            mh_info = {"checked": True, "failing": failing, "stale_gt_8h": stale}
+        except Exception as e:
+            warns.append("model-health.json unreadable")
+            mh_info = {"checked": False, "error": str(e)[:80]}
+
+    return {
+        "checked": True,
+        "status3_channels": s3_ids,
+        "probe_gap": probe_gap,
+        "single_route_autoban": single_autoban,
+        "model_health": mh_info,
+    }
+
+
 def check_active_guard(warns: list[str]) -> dict[str, Any]:
     active = STACK_DIR / "snapshots" / "changes" / ".active"
     if not active.is_file():
@@ -279,7 +396,9 @@ def main() -> int:
         "mint": check_mint(env.get("MINT_URL", ""), warns, fails),
         "pat": check_pat_expiry(env.get("NEWAPI_USER_ID", ""), warns, fails),
         "compare": check_compare_freshness(warns),
+        "disk": check_disk(warns, fails),
         "backups": check_backups(warns),
+        "routing": check_routing_and_probe_health(warns, fails),
         "guard": check_active_guard(warns),
     }
     if not args.skip_catalog:
@@ -299,7 +418,11 @@ def main() -> int:
         print(f"  mint:    ok={report['mint'].get('ok')} name={report['mint'].get('name')} ver={report['mint'].get('version')} nut17={report['mint'].get('nut17')}")
         print(f"  pat:     {report['pat']}")
         print(f"  compare: {report['compare']}")
+        print(f"  disk:    {report['disk']}")
         print(f"  backups: {report['backups']}")
+        r = report["routing"]
+        mh = r.get("model_health") or {}
+        print(f"  routing: status3={len(r.get('status3_channels', []))} probe_gap={len(r.get('probe_gap', []))} single_autoban={len(r.get('single_route_autoban', []))} mh_fail={len(mh.get('failing', []))} mh_stale={len(mh.get('stale_gt_8h', []))}")
         if "catalog" in report:
             c = report["catalog"]
             print(f"  catalog: cn={c.get('cn_models')} eu={c.get('eu_models')} drift={c.get('drift_count')}")
