@@ -82,6 +82,8 @@ test('web/guide.js builds valid snippets for Claude, Codex, DeepSeek/Other, Open
     };
 
     assert.equal(mod.GUIDE_APPS.length, 9);
+    assert.ok(mod.OTHER_MODEL_PRESETS.some((p) => p.id === 'claude-sonnet-5-5'));
+    assert.ok(mod.OTHER_MODEL_PRESETS.some((p) => p.id === 'claude-opus-5-5'));
     assert.ok(mod.OTHER_MODEL_PRESETS.some((p) => p.id === 'deepseek-v4.1-flash-1214'));
     assert.ok(mod.OTHER_MODEL_PRESETS.some((p) => p.id === 'gemini-4-carbon'));
     assert.ok(mod.OTHER_MODEL_PRESETS.some((p) => p.id === 'glm-5.4'));
@@ -103,9 +105,15 @@ test('web/guide.js builds valid snippets for Claude, Codex, DeepSeek/Other, Open
     assert.ok(s.codexToml.includes('base_url = "https://sats4tokens.example/v1"'));
     assert.ok(s.deepseekCurl.includes('"model":"deepseek-v4-pro"'));
     assert.ok(s.deepseekPython.includes('model="deepseek-v4-pro"'));
+    assert.ok(JSON.parse(s.opencodeJson).provider.sats4tokens.models['claude-sonnet-5-5']);
+    assert.ok(JSON.parse(s.opencodeJson).provider.sats4tokens.models['claude-opus-5-5']);
     assert.ok(JSON.parse(s.opencodeJson).provider.sats4tokens.models['deepseek-v4-pro']);
     assert.equal(JSON.parse(s.opencodeJson).model, 'sats4tokens/deepseek-v4-pro');
     assert.equal(JSON.parse(s.openclawJson).agents.defaults.model.primary, 'sats4tokens/deepseek-v4-pro');
+    assert.ok(JSON.parse(s.openclawJson).models.providers.sats4tokens.models.some((m: { id: string }) => m.id === 'claude-sonnet-5-5'));
+    assert.ok(s.curlAnthropic.includes('curl https://sats4tokens.example/v1/messages'));
+    assert.equal(s.curlAnthropic.includes('/v1/v1/messages'), false);
+    assert.ok(s.curlAnthropic.includes('-H "x-api-key: sk-test-5678"'));
     assert.equal(JSON.parse(s.ccSwitchFailover).settingsConfig.env.ANTHROPIC_BASE_URL, 'https://sats4tokens.example');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -123,10 +131,12 @@ test('src/server.ts wires /guide, /guide/zh, /apps, /apps/zh and EN/ZH docs exis
     assert.ok(en.includes(token), `docs/apps.md missing ${token}`);
     assert.ok(zh.includes(token), `docs/apps.zh.md missing ${token}`);
   }
-  for (const stale of ['kimi-k3', 'glm-5.3', 'gemini-3.1-pro']) {
+  for (const stale of ['kimi-k3', 'glm-5.3', 'gemini-3.1-pro', 'general-API Claude routes are planned next', '通用客户端可用的 Claude 通道']) {
     assert.equal(en.includes(stale), false, `docs/apps.md still references ${stale}`);
     assert.equal(zh.includes(stale), false, `docs/apps.zh.md still references ${stale}`);
   }
+  assert.ok(en.includes('claude-sonnet-5-5') && en.includes('claude-fable-5-2'));
+  assert.ok(zh.includes('claude-sonnet-5-5') && zh.includes('claude-fable-5-2'));
   assert.ok(en.includes('apps.zh.md'));
   assert.ok(zh.includes('apps.md'));
 });

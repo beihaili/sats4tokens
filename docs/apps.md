@@ -11,7 +11,7 @@ One prepaid API key works across every model on the gateway — no account, no K
 
 | Model family | Supported clients today | Base URL |
 |---|---|---|
-| **Claude** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) | **Claude Code (terminal CLI or VS Code / JetBrains IDE extension)** only. Third-party apps, standalone chat UIs, and raw SDKs/curl (Cline, Cursor, Chatbox, Python/Node SDK) are not yet supported on current Claude routes — general-API Claude routes are planned next. | `https://relayups.example` (**NO `/v1`**) |
+| **Claude** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) | **All apps & SDKs** — Claude Code (CLI / IDE extension), Claude Desktop, Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Anthropic & OpenAI SDKs, and curl. Standard model names, no client restriction. | `https://relayups.example` (**NO `/v1`** for Anthropic `/v1/messages`) or `https://relayups.example/v1` (**WITH `/v1`** for OpenAI-compatible apps) |
 | **GPT** (`gpt-6.3-astra`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`, etc.) | **Codex CLI** & **Codex Desktop** (`wire_api = "responses"`) only. Third-party apps & raw SDKs/curl are not yet supported on current GPT routes — general-API GPT routes are planned next. | `https://relayups.example/v1` (**WITH `/v1`**) |
 | **DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3** | **All apps & SDKs** — Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl. No client restriction. | `https://relayups.example/v1` (**WITH `/v1`**) |
 | **Images** (`gpt-image-2`, `grok-imagine-image`) | OpenAI Images API (`/v1/images/generations`, `/v1/images/edits`). | `https://relayups.example/v1` (**WITH `/v1`**) |
@@ -20,9 +20,9 @@ Never paste a specific endpoint path (like `/v1/responses` or `/v1/chat/completi
 
 ---
 
-## 2. Claude Desktop (GUI App · Limited Today)
+## 2. Claude Desktop (GUI App)
 
-> **Compatibility heads-up:** To keep capacity stable, current Claude routes accept **Claude Code (terminal CLI or IDE extension)** only. Standalone Chat inside Claude Desktop may be rejected until general-API Claude routes launch — for guaranteed Claude access today, use **Section 3 (Claude Code CLI / IDE extension)** below.
+**All active Claude models** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) work out-of-the-box in Claude Desktop (Chat / Code / Cowork) using standard model names and root URL `https://relayups.example` (**no `/v1`**).
 
 **Important distinction:** Claude Desktop (the GUI app with Chat / Code / Cowork) and Claude Code (the terminal CLI) use **separate** configs. In CC Switch, **Claude Desktop** and terminal **Claude** are two distinct sidebar tabs and do not share providers.
 
@@ -148,11 +148,12 @@ After changing providers, fully quit and reopen Codex Desktop, then start a **ne
 
 ---
 
-## 5. DeepSeek, Qwen 3.8, Gemini 3.8 Flash, Grok 4.7 & MiniMax M3 (All Apps & SDKs)
+## 5. Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7 & MiniMax M3 (All Apps & SDKs)
 
-**No client restriction — works in every OpenAI-compatible app, agent framework, and custom script today.** You do not need separate DeepSeek, Alibaba, Google, xAI, or MiniMax accounts.
+**No client restriction — works in every OpenAI-compatible or Anthropic-native app, agent framework, and custom script today.** You do not need separate Anthropic, DeepSeek, Alibaba, Google, xAI, or MiniMax accounts.
 
 Live model IDs (check `/buy#s1` for your deployment's current catalog):
+- **Anthropic Claude:** `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`
 - **DeepSeek:** `deepseek-v4.1-flash-1214`, `deepseek-flash`, `deepseek-v4-pro`, `deepseek-v4.1-flash-uncensored`
 - **Google Gemini:** `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash`
 - **Zhipu GLM:** `glm-5.4`
@@ -168,16 +169,30 @@ Choose **OpenAI Compatible** as the provider type (avoid built-in presets with h
 Provider Type: OpenAI Compatible
 Base URL:      https://relayups.example/v1
 API Key:       sk-your-key
-Model:         deepseek-flash
+Model:         deepseek-flash  # or claude-sonnet-5-5, claude-opus-5-5, gemini-4-carbon, glm-5.4, grok-4.7
 ```
 
-### curl (instant smoke test)
+*(Apps with native Anthropic support such as Cline, Roo Code, Chatbox, and Cherry Studio can also select **Anthropic** with Base URL `https://relayups.example` — **no `/v1`** — for Claude models.)*
+
+### curl (instant smoke tests)
+
+OpenAI Chat Completions (`/v1/chat/completions`):
 
 ```sh
 curl https://relayups.example/v1/chat/completions \
   -H "Authorization: Bearer sk-your-key" \
   -H "Content-Type: application/json" \
   -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"Reply OK only"}],"max_tokens":32}'
+```
+
+Anthropic Messages API (`/v1/messages`, root URL without `/v1`):
+
+```sh
+curl https://relayups.example/v1/messages \
+  -H "x-api-key: sk-your-key" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"claude-sonnet-5-5","max_tokens":64,"messages":[{"role":"user","content":"Reply OK only"}]}'
 ```
 
 ### Python (`openai` SDK)
@@ -248,7 +263,7 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
 
 ## 7. OpenCode
 
-> **Compatibility note:** Current Claude & GPT routes accept official Claude Code / Codex clients only (general-API routes coming soon). In OpenCode today, use DeepSeek, Qwen, Gemini, or Grok via `@ai-sdk/openai-compatible`.
+> **Compatibility note:** **Claude 5.5** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, and MiniMax M3 all work out-of-the-box in OpenCode via `@ai-sdk/openai-compatible`. Only GPT routes (`gpt-6.3-astra`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`) currently require official Codex clients (general-API GPT routes planned next).
 
 1. Export your key in `~/.zshrc` or `~/.bashrc`:
    ```sh
@@ -258,7 +273,7 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
    ```json
    {
      "$schema": "https://opencode.ai/config.json",
-     "model": "relayups/deepseek-flash",
+     "model": "relayups/claude-sonnet-5-5",
      "provider": {
        "relayups": {
          "npm": "@ai-sdk/openai-compatible",
@@ -268,10 +283,14 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
            "apiKey": "{env:RELAYUPS_API_KEY}"
          },
          "models": {
+           "claude-sonnet-5-5": { "name": "claude-sonnet-5-5" },
+           "claude-opus-5-5": { "name": "claude-opus-5-5" },
+           "claude-haiku-5-5": { "name": "claude-haiku-5-5" },
            "deepseek-flash": { "name": "deepseek-flash" },
            "deepseek-v4-pro": { "name": "deepseek-v4-pro" },
+           "gemini-4-carbon": { "name": "gemini-4-carbon" },
+           "glm-5.4": { "name": "glm-5.4" },
            "qwen3.8-max": { "name": "qwen3.8-max" },
-           "gemini-3.8-flash": { "name": "gemini-3.8-flash" },
            "grok-4.7": { "name": "grok-4.7" }
          }
        }
@@ -283,7 +302,7 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
 
 ## 8. OpenClaw
 
-> **Compatibility note:** Current Claude & GPT routes accept official Claude Code / Codex clients only (general-API routes coming soon). In OpenClaw today, configure DeepSeek, Qwen, Gemini, or Grok under `openai-completions`.
+> **Compatibility note:** **Claude 5.5** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, and MiniMax M3 all work out-of-the-box in OpenClaw under `openai-completions`. Only GPT routes currently require official Codex clients (general-API GPT routes planned next).
 
 1. Put your key in `~/.openclaw/.env`:
    ```env
@@ -295,10 +314,10 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
      "agents": {
        "defaults": {
          "model": {
-           "primary": "relayups/deepseek-flash",
+           "primary": "relayups/claude-sonnet-5-5",
            "fallbacks": [
-             "relayups/qwen3.8-max",
-             "relayups/gemini-3.8-flash"
+             "relayups/deepseek-flash",
+             "relayups/gemini-4-carbon"
            ]
          }
        }
@@ -311,9 +330,11 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
            "apiKey": "${RELAYUPS_API_KEY}",
            "api": "openai-completions",
            "models": [
+             { "id": "claude-sonnet-5-5", "name": "claude-sonnet-5-5", "input": ["text", "image"], "contextWindow": 200000 },
+             { "id": "claude-opus-5-5", "name": "claude-opus-5-5", "input": ["text", "image"], "contextWindow": 200000 },
              { "id": "deepseek-flash", "name": "deepseek-flash", "input": ["text"], "contextWindow": 128000 },
              { "id": "qwen3.8-max", "name": "qwen3.8-max", "input": ["text"], "contextWindow": 128000 },
-             { "id": "gemini-3.8-flash", "name": "gemini-3.8-flash", "input": ["text", "image"], "contextWindow": 128000 },
+             { "id": "gemini-4-carbon", "name": "gemini-4-carbon", "input": ["text", "image"], "contextWindow": 200000 },
              { "id": "grok-4.7", "name": "grok-4.7", "input": ["text"], "contextWindow": 128000 }
            ]
          }
@@ -327,11 +348,11 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
 
 ## 9. Cursor, Cline, Roo Code & Chat Apps
 
-Use **DeepSeek** (`deepseek-flash`, `deepseek-v4-pro`), **Qwen** (`qwen3.8-max`), **Gemini** (`gemini-3.8-flash`), **Grok** (`grok-4.7`), or **MiniMax** (`minimax-m3`) in all third-party apps today (current Claude & GPT channels require official Claude Code / Codex clients until general-API routes launch):
+Use **Claude 5.5** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`), **DeepSeek V4.1** (`deepseek-v4.1-flash-1214`, `deepseek-flash`, `deepseek-v4-pro`), **Gemini 4** (`gemini-4-carbon`, `gemini-4-neon`), **GLM 5.4** (`glm-5.4`), **Qwen 3.8** (`qwen3.8-max`), **Grok 4.7** (`grok-4.7`), or **MiniMax M3** (`minimax-m3`) out-of-the-box in all third-party apps today (only GPT routes currently require official Codex clients until general-API GPT routes launch):
 
-- **Cursor:** `Settings → Models → OpenAI API Key` → paste key → toggle **Override OpenAI Base URL** ON → `https://relayups.example/v1` → add model IDs under **Add Custom Model**.
-- **Cline / Roo Code:** Choose `OpenAI Compatible`, Base URL `https://relayups.example/v1`, paste key, and set a model ID such as `deepseek-v4-pro`, `deepseek-flash`, `qwen3.8-max`, or `grok-4.7`.
-- **Chatbox / Cherry Studio / Open WebUI:** Add a custom `OpenAI Compatible` provider with `https://relayups.example/v1` and your key, then pick DeepSeek, Qwen, Gemini, Grok, or MiniMax.
+- **Cursor:** `Settings → Models → OpenAI API Key` → paste key → toggle **Override OpenAI Base URL** ON → `https://relayups.example/v1` → add model IDs (`claude-sonnet-5-5`, `claude-opus-5-5`, `deepseek-v4-pro`, `gemini-4-carbon`, `grok-4.7`) under **Add Custom Model**.
+- **Cline / Roo Code:** Choose `OpenAI Compatible` (Base URL `https://relayups.example/v1`) for Claude 5.5, DeepSeek, Gemini, GLM, Qwen, Grok, or MiniMax — or choose `Anthropic` with Base URL `https://relayups.example` (**no `/v1`**) for native Claude `/v1/messages`.
+- **Chatbox / Cherry Studio / Open WebUI:** Add a custom `OpenAI Compatible` provider with `https://relayups.example/v1` and your key (or an `Anthropic` provider with `https://relayups.example`, no `/v1`, for Claude), then pick `claude-sonnet-5-5`, `claude-opus-5-5`, DeepSeek, Gemini, GLM, Qwen, Grok, or MiniMax.
 
 ---
 
@@ -352,7 +373,7 @@ curl https://relayups.example/v1/images/generations \
 
 | Symptom | Cause & Fix |
 |---|---|
-| `403` / client rejected when calling Claude or GPT from Cursor, Cline, Chatbox, Python SDK, or curl | Current Claude & GPT routes accept **Claude Code (CLI / IDE extension)** (Claude) and **Codex CLI / Codex Desktop** (GPT) only (general-API routes coming soon). Use DeepSeek, Qwen, Gemini, Grok, or MiniMax in third-party apps & SDKs today. |
+| `403` / client rejected when calling GPT from Cursor, Cline, Chatbox, Python SDK, or curl | Current GPT routes (`gpt-6.3-astra`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`) accept **Codex CLI / Codex Desktop** (`wire_api = "responses"`) only (general-API GPT routes planned next). Use **Claude 5.5** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, or MiniMax M3 in third-party apps & SDKs today. |
 | `401 Invalid API Key` / `Unauthorized` | Check for stray spaces in the key. On Claude/Anthropic clients, remove any trailing `/v1` from `ANTHROPIC_BASE_URL` (otherwise requests hit `/v1/v1/messages`). |
 | `403 Insufficient quota` on a key that still has credit | In Claude Code, set `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096` (upfront output reservation). If balance reached 0, top up in place on your `/pay/…` receipt link — the same key resumes immediately. |
 | Codex `stream closed before response.completed` or `404 /responses` | Missing `/v1` on Codex Base URL (or hardcoded `/v1/responses`). Use `base_url = "https://relayups.example/v1"` and `wire_api = "responses"`. |

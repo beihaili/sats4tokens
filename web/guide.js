@@ -53,11 +53,11 @@ export const GUIDE_APPS = [
   { id: 'codex', name: 'Codex CLI & App', tag: 'Official CLI (GPT)', protocol: 'openai' },
   { id: 'deepseek-models', name: 'DeepSeek & More', tag: 'All Apps & SDKs', protocol: 'openai' },
   { id: 'cc-switch', name: 'CC Switch', tag: 'Multi-App / Failover', protocol: 'both' },
-  { id: 'claude-desktop', name: 'Claude Desktop', tag: 'GUI App (Limited)', protocol: 'anthropic' },
-  { id: 'opencode', name: 'OpenCode', tag: 'DeepSeek / Qwen / Grok', protocol: 'openai' },
+  { id: 'claude-desktop', name: 'Claude Desktop', tag: 'GUI App (Ready)', protocol: 'anthropic' },
+  { id: 'opencode', name: 'OpenCode', tag: 'Claude 5.5 / DeepSeek / Grok', protocol: 'openai' },
   { id: 'openclaw', name: 'OpenClaw', tag: 'Agent Gateway', protocol: 'openai' },
-  { id: 'openai-apps', name: 'Cursor, Cline & Chat Apps', tag: 'DeepSeek / Qwen / Gemini', protocol: 'openai' },
-  { id: 'code', name: 'SDKs, curl & Images', tag: 'Python / Node / HTTP', protocol: 'openai' },
+  { id: 'openai-apps', name: 'Cursor, Cline & Chat Apps', tag: 'Claude 5.5 / DeepSeek / Gemini', protocol: 'openai' },
+  { id: 'code', name: 'SDKs, curl & Images', tag: 'Anthropic / OpenAI / HTTP', protocol: 'openai' },
 ];
 
 const APP_IDS = new Set(GUIDE_APPS.map((a) => a.id));
@@ -67,6 +67,8 @@ const DEEPSEEK_PREF = ['deepseek-v4.1-flash-1214', 'deepseek-flash', 'deepseek-v
 const IMAGE_PREF = ['gpt-image-2', 'grok-imagine-image', 'grok-imagine-image-quality'];
 
 export const OTHER_MODEL_PRESETS = [
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
   { id: 'deepseek-v4.1-flash-1214', label: 'DeepSeek V4.1 Flash' },
   { id: 'deepseek-flash', label: 'DeepSeek Flash' },
   { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
@@ -235,8 +237,11 @@ export function buildGuideSnippets({
     brand,
   }).text;
 
-  // OpenCode uses all-client OpenAI-compatible models today (DeepSeek / Qwen / Gemini / Grok / MiniMax).
+  // OpenCode supports all-client Claude 5.5 + DeepSeek / Gemini / GLM / Qwen / Grok / MiniMax via OpenAI-compatible API.
   const opencodeModels = {
+    [sonnet]: { name: sonnet },
+    [cc]: { name: cc },
+    [haiku]: { name: haiku },
     [other]: { name: other },
     [fallbackOther]: { name: fallbackOther },
     'gemini-4-carbon': { name: 'gemini-4-carbon' },
@@ -259,20 +264,27 @@ export function buildGuideSnippets({
     },
   }, null, 2);
 
-  // OpenClaw uses all-client OpenAI-compatible models today (DeepSeek / Qwen / Gemini / Grok / MiniMax).
-  const openclawModels = [
+  // OpenClaw supports all-client Claude 5.5 + DeepSeek / Gemini / GLM / Qwen / Grok / MiniMax under openai-completions.
+  const openclawRaw = [
+    { id: sonnet, name: sonnet, input: ['text', 'image'], contextWindow: 200000 },
+    { id: cc, name: cc, input: ['text', 'image'], contextWindow: 200000 },
     { id: other, name: other, input: ['text'], contextWindow: 128000 },
     { id: fallbackOther, name: fallbackOther, input: ['text'], contextWindow: 128000 },
     { id: 'gemini-4-carbon', name: 'gemini-4-carbon', input: ['text', 'image'], contextWindow: 200000 },
     { id: 'glm-5.4', name: 'glm-5.4', input: ['text'], contextWindow: 128000 },
     { id: 'grok-4.7', name: 'grok-4.7', input: ['text'], contextWindow: 128000 },
   ];
+  const openclawSeen = new Set();
+  const openclawModels = openclawRaw.filter((m) => !openclawSeen.has(m.id) && openclawSeen.add(m.id));
+  const openclawFallbacks = [...new Set([sonnet, fallbackOther, 'gemini-4-carbon'].filter((id) => id !== other))]
+    .slice(0, 2)
+    .map((id) => `${b.slug}/${id}`);
   const openclawJson = JSON.stringify({
     agents: {
       defaults: {
         model: {
           primary: `${b.slug}/${other}`,
-          fallbacks: [`${b.slug}/${fallbackOther}`, `${b.slug}/gemini-4-carbon`],
+          fallbacks: openclawFallbacks,
         },
       },
     },
@@ -387,6 +399,14 @@ export function buildGuideSnippets({
     'console.log(res.choices[0].message.content);',
   ].join('\n');
 
+  const curlAnthropic = [
+    `curl ${apiRoot}/v1/messages \\`,
+    `  -H "x-api-key: ${shellDoubleQuote(apiKey)}" \\`,
+    '  -H "anthropic-version: 2023-06-01" \\',
+    '  -H "Content-Type: application/json" \\',
+    `  -d '{"model":"${sonnet}","max_tokens":64,"messages":[{"role":"user","content":"Reply OK only"}]}'`,
+  ].join('\n');
+
   const curlImage = [
     `curl ${apiBase}/images/generations \\`,
     `  -H "Authorization: Bearer ${shellDoubleQuote(apiKey)}" \\`,
@@ -414,6 +434,7 @@ export function buildGuideSnippets({
     deepseekPython,
     deepseekNode,
     openaiAppsFields,
+    curlAnthropic,
     curlOpenAI,
     curlStreaming,
     pythonOpenAI,
@@ -582,6 +603,7 @@ export function mountGuide() {
     setField('oai-fields', s.openaiAppsFields);
 
     // SDKs, curl & images
+    setField('curl-anthropic', s.curlAnthropic);
     setField('curl-openai', s.curlOpenAI);
     setField('curl-streaming', s.curlStreaming);
     setField('py-openai', s.pythonOpenAI);
@@ -746,9 +768,9 @@ export function mountGuide() {
       const gptModels = list
         .filter((m) => m?.perCall === undefined && /^gpt-/i.test(m?.model || ''))
         .map((m) => m.model);
-      // Only populate all-client models (non-Claude/GPT) into the third-party/general selector
+      // Populate all-client models (Claude 5.5 + DeepSeek/Gemini/GLM/Qwen/Grok/MiniMax; exclude Codex-only GPT)
       const generalModels = list
-        .filter((m) => m?.perCall === undefined && m?.model && !/^(claude-|gpt-|codex-)/i.test(m.model))
+        .filter((m) => m?.perCall === undefined && m?.model && !/^(gpt-|codex-)/i.test(m.model))
         .map((m) => m.model);
       const fallbackAll = list.filter((m) => m?.perCall === undefined && m?.model).map((m) => m.model);
       const chatList = generalModels.length ? generalModels : fallbackAll;

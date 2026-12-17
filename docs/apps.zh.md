@@ -11,7 +11,7 @@
 
 | 模型系列 | 当前支持的客户端 | Base URL 怎么填 |
 |---|---|---|
-| **Claude 系列**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2` 等） | **目前仅限 Claude Code 客户端（命令行 CLI 或 VS Code / JetBrains IDE 插件）**。暂不支持第三方通用客户端、独立聊天软件或裸 SDK/curl（Cline、Cursor、Chatbox、Python/Node SDK），后续将上线通用客户端可用的 Claude 通道。 | `https://relayups.example`（**不带 `/v1`**） |
+| **Claude 系列**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2` 等） | **全客户端与 SDK 通用**——Claude Code（命令行 CLI / IDE 插件）、Claude Desktop、Cursor、Cline、Roo Code、Chatbox、Cherry Studio、Open WebUI、OpenCode、OpenClaw、Anthropic/OpenAI SDK 与 curl 均可使用标准模型名直接接入，无客户端限制。 | Anthropic 原生协议填 `https://relayups.example`（**不带 `/v1`**）；OpenAI 兼容客户端填 `https://relayups.example/v1`（**带 `/v1`**） |
 | **GPT 系列**（`gpt-6.3-astra`、`gpt-6-astra`、`gpt-6.1-sol`、`gpt-6.2-sol` 等） | **目前仅限 Codex CLI 与 Codex 桌面端**（`wire_api = "responses"`）。暂不支持直接接入第三方通用客户端或裸 SDK/curl，后续将上线通用客户端可用的 GPT 通道。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
 | **DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7、MiniMax M3** | **全客户端与 SDK 通用**——Cursor、Cline、Roo Code、Chatbox、Cherry Studio、Open WebUI、OpenCode、OpenClaw、Python/Node SDK 与 curl 均可直接使用，无客户端限制。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
 | **图片生成**（`gpt-image-2`、`grok-imagine-image`） | OpenAI Images API（`/v1/images/generations`、`/v1/images/edits`）。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
@@ -20,9 +20,9 @@
 
 ---
 
-## 二、Claude 桌面 App（Claude Desktop · 当前受限）
+## 二、Claude 桌面 App（Claude Desktop）
 
-> **当前兼容提醒：** 为保障账号供给与通道稳定，目前 Claude 系列仅接受 **Claude Code 客户端（命令行或 IDE 插件）** 发起的请求。Claude Desktop 内的普通聊天模式在通用通道上线前可能会被拒绝；如需稳定使用 Claude，请优先使用下方 **第三节（Claude Code 命令行 / IDE 插件）**。
+**全线在售 Claude 模型**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2` 等）均已支持在 Claude Desktop（Chat / Code / Cowork）中直接使用标准模型名接入，Base URL 填 `https://relayups.example`（**不带 `/v1`**）。
 
 **先分清：** Claude 桌面 App（图形界面，含 Chat / Code / Cowork）与终端版 Claude Code 的配置**互不共用**。在 CC Switch 左侧栏里，带桌面角标的「**Claude Desktop**」与终端「**Claude**」是两个独立页签。
 
@@ -148,11 +148,12 @@ codex -c model_provider=relayups -m gpt-6-astra
 
 ---
 
-## 五、DeepSeek、Qwen 3.8、Gemini 3.8 Flash、Grok 4.7 与 MiniMax M3（全客户端通用）
+## 五、Claude 5.5、DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7 与 MiniMax M3（全客户端通用）
 
-**无客户端限制，现在即可直接接入任意 OpenAI 兼容客户端、Agent 框架与脚本。** 无需分别注册 DeepSeek、阿里通义、Google、xAI 或 MiniMax 官方账号。
+**无客户端限制，现在即可直接接入任意 OpenAI 兼容或 Anthropic 原生客户端、Agent 框架与脚本。** 无需分别注册 Anthropic、DeepSeek、阿里通义、Google、xAI 或 MiniMax 官方账号。
 
 当前在售模型 ID（以站点 `/buy#s1` 实时目录为准）：
+- **Anthropic Claude：** `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2`
 - **DeepSeek：** `deepseek-v4.1-flash-1214`、`deepseek-flash`、`deepseek-v4-pro`、`deepseek-v4.1-flash-uncensored`
 - **Google Gemini：** `gemini-4-carbon`、`gemini-4-neon`、`gemini-4-hydrogen`、`gemini-3.8-flash`
 - **智谱 GLM：** `glm-5.4`
@@ -168,16 +169,30 @@ codex -c model_provider=relayups -m gpt-6-astra
 供应商类型: OpenAI Compatible
 Base URL:  https://relayups.example/v1
 API Key:   sk-your-key
-Model:     deepseek-flash
+Model:     deepseek-flash  # 也可直接填 claude-sonnet-5-5 / claude-opus-5-5 / gemini-4-carbon / glm-5.4 / grok-4.7
 ```
 
+*（Cline、Roo Code、Chatbox、Cherry Studio 等原生支持 Anthropic 协议的客户端，也可直接选 **Anthropic** 供应商并填根地址 `https://relayups.example`（**不带 `/v1`**）调用 Claude 模型。）*
+
 ### curl 2 秒连通测试
+
+OpenAI Chat Completions（`/v1/chat/completions`）：
 
 ```sh
 curl https://relayups.example/v1/chat/completions \
   -H "Authorization: Bearer sk-your-key" \
   -H "Content-Type: application/json" \
   -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"只回复 OK"}],"max_tokens":32}'
+```
+
+Anthropic Messages API（`/v1/messages`，根地址不带 `/v1`）：
+
+```sh
+curl https://relayups.example/v1/messages \
+  -H "x-api-key: sk-your-key" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"claude-sonnet-5-5","max_tokens":64,"messages":[{"role":"user","content":"只回复 OK"}]}'
 ```
 
 ### Python（`openai` SDK）
@@ -248,7 +263,7 @@ console.log(res.choices[0].message.content);
 
 ## 七、OpenCode
 
-> **当前兼容说明：** 目前 Claude 与 GPT 通道仅限官方 Claude Code / Codex 客户端（通用 API 通道计划后续上线）。在 OpenCode 中建议直接使用 DeepSeek、Qwen、Gemini 或 Grok。
+> **当前兼容说明：** **Claude 5.5**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2`）以及 DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7、MiniMax M3 均已支持在 OpenCode 中开箱即用。仅 GPT 通道（`gpt-6.3-astra`、`gpt-6-astra`、`gpt-6.1-sol`、`gpt-6.2-sol`）目前限官方 Codex 客户端（通用 GPT 通道计划后续上线）。
 
 1. 在 `~/.zshrc` 或 `~/.bashrc` 中导出 Key：
    ```sh
@@ -258,7 +273,7 @@ console.log(res.choices[0].message.content);
    ```json
    {
      "$schema": "https://opencode.ai/config.json",
-     "model": "relayups/deepseek-flash",
+     "model": "relayups/claude-sonnet-5-5",
      "provider": {
        "relayups": {
          "npm": "@ai-sdk/openai-compatible",
@@ -268,10 +283,14 @@ console.log(res.choices[0].message.content);
            "apiKey": "{env:RELAYUPS_API_KEY}"
          },
          "models": {
+           "claude-sonnet-5-5": { "name": "claude-sonnet-5-5" },
+           "claude-opus-5-5": { "name": "claude-opus-5-5" },
+           "claude-haiku-5-5": { "name": "claude-haiku-5-5" },
            "deepseek-flash": { "name": "deepseek-flash" },
            "deepseek-v4-pro": { "name": "deepseek-v4-pro" },
+           "gemini-4-carbon": { "name": "gemini-4-carbon" },
+           "glm-5.4": { "name": "glm-5.4" },
            "qwen3.8-max": { "name": "qwen3.8-max" },
-           "gemini-3.8-flash": { "name": "gemini-3.8-flash" },
            "grok-4.7": { "name": "grok-4.7" }
          }
        }
@@ -283,7 +302,7 @@ console.log(res.choices[0].message.content);
 
 ## 八、OpenClaw
 
-> **当前兼容说明：** 目前 Claude 与 GPT 通道仅限官方 Claude Code / Codex 客户端（通用 API 通道计划后续上线）。在 OpenClaw 中请通过 `openai-completions` 配置 DeepSeek、Qwen、Gemini 或 Grok。
+> **当前兼容说明：** **Claude 5.5**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2`）以及 DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7、MiniMax M3 均已支持在 OpenClaw 中通过 `openai-completions` 直接使用。仅 GPT 通道目前限官方 Codex 客户端（通用 GPT 通道计划后续上线）。
 
 1. 将 Key 写入 `~/.openclaw/.env`：
    ```env
@@ -295,10 +314,10 @@ console.log(res.choices[0].message.content);
      "agents": {
        "defaults": {
          "model": {
-           "primary": "relayups/deepseek-flash",
+           "primary": "relayups/claude-sonnet-5-5",
            "fallbacks": [
-             "relayups/qwen3.8-max",
-             "relayups/gemini-3.8-flash"
+             "relayups/deepseek-flash",
+             "relayups/gemini-4-carbon"
            ]
          }
        }
@@ -311,9 +330,11 @@ console.log(res.choices[0].message.content);
            "apiKey": "${RELAYUPS_API_KEY}",
            "api": "openai-completions",
            "models": [
+             { "id": "claude-sonnet-5-5", "name": "claude-sonnet-5-5", "input": ["text", "image"], "contextWindow": 200000 },
+             { "id": "claude-opus-5-5", "name": "claude-opus-5-5", "input": ["text", "image"], "contextWindow": 200000 },
              { "id": "deepseek-flash", "name": "deepseek-flash", "input": ["text"], "contextWindow": 128000 },
              { "id": "qwen3.8-max", "name": "qwen3.8-max", "input": ["text"], "contextWindow": 128000 },
-             { "id": "gemini-3.8-flash", "name": "gemini-3.8-flash", "input": ["text", "image"], "contextWindow": 128000 },
+             { "id": "gemini-4-carbon", "name": "gemini-4-carbon", "input": ["text", "image"], "contextWindow": 200000 },
              { "id": "grok-4.7", "name": "grok-4.7", "input": ["text"], "contextWindow": 128000 }
            ]
          }
@@ -327,11 +348,11 @@ console.log(res.choices[0].message.content);
 
 ## 九、Cursor、Cline、Roo Code 与聊天客户端
 
-这类第三方客户端当前请使用 **DeepSeek**（`deepseek-flash`、`deepseek-v4-pro`）、**Qwen**（`qwen3.8-max`）、**Gemini**（`gemini-3.8-flash`）、**Grok**（`grok-4.7`）或 **MiniMax**（`minimax-m3`）（当前 Claude 与 GPT 通道仅限官方 Claude Code / Codex 客户端，待后续上线通用通道后即可直接切换）：
+这类第三方客户端现已支持开箱即用 **Claude 5.5**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2`），以及 **DeepSeek V4.1**（`deepseek-v4.1-flash-1214`、`deepseek-flash`、`deepseek-v4-pro`）、**Gemini 4**（`gemini-4-carbon`、`gemini-4-neon`）、**GLM 5.4**（`glm-5.4`）、**Qwen 3.8**（`qwen3.8-max`）、**Grok 4.7**（`grok-4.7`）与 **MiniMax M3**（`minimax-m3`）（仅 GPT 通道目前限官方 Codex 客户端，通用 GPT 通道计划后续上线）：
 
-- **Cursor：** 打开 `Settings → Models → OpenAI API Key`，填入 Key 并开启 **Override OpenAI Base URL**（填 `https://relayups.example/v1`），在 **Add Custom Model** 添加模型名。
-- **Cline / Roo Code：** 选择 `OpenAI Compatible`，Base URL 填 `https://relayups.example/v1`，填入 Key 与模型名（如 `deepseek-v4-pro`、`deepseek-flash`、`qwen3.8-max`、`grok-4.7`）。
-- **Chatbox / Cherry Studio / Open WebUI：** 新建 `OpenAI Compatible` 供应商，填入 `https://relayups.example/v1` 与 Key，选择 DeepSeek、Qwen、Gemini、Grok 或 MiniMax。
+- **Cursor：** 打开 `Settings → Models → OpenAI API Key`，填入 Key 并开启 **Override OpenAI Base URL**（填 `https://relayups.example/v1`），在 **Add Custom Model** 添加 `claude-sonnet-5-5`、`claude-opus-5-5`、`deepseek-v4-pro`、`gemini-4-carbon`、`grok-4.7` 等模型名。
+- **Cline / Roo Code：** 选择 `OpenAI Compatible`（Base URL 填 `https://relayups.example/v1`）即可直接调用 Claude 5.5、DeepSeek、Gemini、GLM、Qwen、Grok 或 MiniMax；也可选择 `Anthropic` 并填根地址 `https://relayups.example`（**不带 `/v1`**）直连 Claude `/v1/messages`。
+- **Chatbox / Cherry Studio / Open WebUI：** 新建 `OpenAI Compatible` 供应商，填入 `https://relayups.example/v1` 与 Key（或新建 `Anthropic` 供应商并填 `https://relayups.example` 不带 `/v1`），即可直接选择 `claude-sonnet-5-5`、`claude-opus-5-5`、DeepSeek、Gemini、GLM、Qwen、Grok 或 MiniMax。
 
 ---
 
@@ -352,7 +373,7 @@ curl https://relayups.example/v1/images/generations \
 
 | 现象 / 报错 | 原因与解决方法 |
 |---|---|
-| 在 Cursor / Cline / Chatbox / Python SDK / curl 里调 Claude 或 GPT 报 `403` / 客户端不支持 | 目前 Claude 与 GPT 通道仅限 **Claude Code（命令行 / IDE 插件）**（Claude）与 **Codex CLI / Codex 桌面端**（GPT），通用通道计划后续上线。第三方客户端与 SDK 当前请选用 DeepSeek、Qwen、Gemini、Grok 或 MiniMax。 |
+| 在 Cursor / Cline / Chatbox / Python SDK / curl 里调 GPT 报 `403` / 客户端不支持 | 目前 GPT 通道（`gpt-6.3-astra`、`gpt-6-astra`、`gpt-6.1-sol`、`gpt-6.2-sol`）仅限 **Codex CLI / Codex 桌面端**（`wire_api = "responses"`），通用 GPT 通道计划后续上线。第三方客户端与 SDK 可直接使用 **Claude 5.5**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2`）、DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7 或 MiniMax M3。 |
 | `401 Invalid API Key` / `Unauthorized` | 检查 Key 首尾是否多复制了空格；Claude / Anthropic 客户端如果误在 `ANTHROPIC_BASE_URL` 末尾加了 `/v1`，请求会变成 `/v1/v1/messages` 导致失败。 |
 | `403 Insufficient quota`（仍有余额却被拒） | Claude Code 务必设置 `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096`（预扣机制）。若余额确实归零，打开原 `/pay/…` 收据页点击 **Top up this key**，原 Key 立刻恢复可用。 |
 | Codex 报 `stream closed before response.completed` 或 `404 /responses` | Codex Base URL 少了 `/v1`（或填成了 `/v1/responses`）。改为 `base_url = "https://relayups.example/v1"` + `wire_api = "responses"`。 |

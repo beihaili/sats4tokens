@@ -11,7 +11,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sats4Tokens">
   <meta property="og:title" content="应用与模型接入教程 — Sats4Tokens">
-  <meta property="og:description" content="一把预付 API Key 通用全站模型：Claude 接 Claude Code / Claude Desktop，GPT 接 Codex，DeepSeek / Qwen / Gemini / Grok / MiniMax 通用所有第三方客户端与 SDK。">
+  <meta property="og:description" content="一把预付 API Key 通用全站模型：Claude 5.5 与 DeepSeek / Gemini / GLM / Qwen / Grok / MiniMax 全面支持所有客户端与 SDK，GPT 接 Codex。">
   <meta property="og:url" content="https://sats4tokens.example/guide/zh">
   <link rel="canonical" href="https://sats4tokens.example/guide/zh">
   <meta property="og:image" content="https://sats4tokens.example/og-card.png">
@@ -41,7 +41,7 @@
         </div>
       </div>
       <h1>把你的应用接入 Sats4Tokens</h1>
-      <p class="tag">一把预付 API Key 即可用于 Claude Code 命令行与 IDE 插件（Claude 系列）、Codex CLI / 桌面端（GPT 系列，含最新 <code>gpt-6.3-astra</code>），以及任意 OpenAI 兼容客户端与 SDK（DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7、MiniMax M3）。选择下方应用直接复制配置即可跑通。</p>
+      <p class="tag">一把预付 API Key 即可在<strong>全客户端与 SDK</strong>直接使用 Claude 5.5（<code>claude-opus-5-5</code>、<code>claude-sonnet-5-5</code>、<code>claude-haiku-5-5</code>、<code>claude-fable-5-2</code>）、DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7、MiniMax M3，并支持 Codex CLI / 桌面端调用 GPT（<code>gpt-6.3-astra</code>、<code>gpt-6-astra</code>、<code>gpt-6.1-sol</code>、<code>gpt-6.2-sol</code>）。选择下方应用直接复制配置即可跑通。</p>
       <div class="guide-hero-actions">
         <a class="button primary" href="/buy">购买 API Key（€1 起）→</a>
         <a class="button" href="#troubleshooting">常见报错排查</a>
@@ -53,19 +53,19 @@
     <section class="card" aria-labelledby="compat-title">
       <div class="guide-section-head">
         <h2 id="compat-title">先看兼容范围（避免填错客户端报 403）</h2>
-        <span class="guide-pill warn-pill">当前重要说明</span>
+        <span class="guide-pill">Claude 5.5 全客户端可用</span>
       </div>
       <div class="guide-app-cards" style="margin-top:10px">
         <div class="guide-step-box">
-          <h4>Claude 系列 → 目前仅限 Claude Code（命令行或 IDE 插件）</h4>
-          <p class="hint">为保障账号供给与通道稳定，当前 Claude 系列仅接受 <strong>Claude Code 客户端（命令行 CLI 或 VS Code / JetBrains IDE 插件）</strong> 发起的请求。暂不支持第三方客户端、独立聊天软件或裸 SDK/curl（Cline、Cursor、Chatbox、Python/Node SDK），后续将上线通用客户端可用的 Claude 通道。</p>
+          <h4>Claude 5.5 &amp; Fable → 全客户端与 SDK 通用</h4>
+          <p class="hint"><strong>无客户端限制，直接用标准模型名。</strong><code>claude-opus-5-5</code>、<code>claude-sonnet-5-5</code>、<code>claude-haiku-5-5</code>、<code>claude-fable-5-2</code> 均已支持 <strong>Claude Code（命令行 / IDE 插件）、Claude Desktop、Cursor、Cline、Roo Code、Chatbox、Cherry Studio、OpenCode、OpenClaw、Python/Node SDK 与 curl</strong>，支持 Anthropic <code>/v1/messages</code>（不带 <code>/v1</code>）与 OpenAI 兼容 <code>/v1</code>。</p>
         </div>
         <div class="guide-step-box">
           <h4>GPT 系列 → 目前仅限官方 Codex 客户端</h4>
-          <p class="hint">当前 GPT 通道仅支持 <strong>Codex CLI</strong> 与 <strong>Codex 桌面端</strong>（<code>wire_api = "responses"</code>）。暂不支持直接接入第三方通用客户端或裸 SDK/curl，后续将上线通用客户端可用的 GPT 通道。</p>
+          <p class="hint">当前 GPT 通道（<code>gpt-6.3-astra</code>、<code>gpt-6-astra</code>、<code>gpt-6.1-sol</code>、<code>gpt-6.2-sol</code>）仅支持 <strong>Codex CLI</strong> 与 <strong>Codex 桌面端</strong>（<code>wire_api = "responses"</code>）。暂不支持直接接入第三方通用客户端或裸 SDK/curl，后续将上线通用客户端可用的 GPT 通道。</p>
         </div>
         <div class="guide-step-box">
-          <h4>DeepSeek V4.1 / Gemini 4 / GLM 5.4 / Qwen / Grok → 全客户端通用</h4>
+          <h4>DeepSeek V4.1 / Gemini 4 / GLM 5.4 / Qwen / Grok / MiniMax → 全客户端通用</h4>
           <p class="hint"><strong>无客户端限制，现在即可直接接入任何工具。</strong>在 Cursor、Cline、Roo Code、Chatbox、Cherry Studio、Open WebUI、OpenCode、OpenClaw、Python/Node SDK 与 curl 中均可直接调用 <code>deepseek-v4.1-flash-1214</code>、<code>deepseek-flash</code>、<code>deepseek-v4-pro</code>、<code>gemini-4-carbon</code>、<code>gemini-4-neon</code>、<code>glm-5.4</code>、<code>qwen3.8-max</code>、<code>grok-4.7</code>、<code>minimax-m3</code>。</p>
         </div>
       </div>
@@ -84,7 +84,7 @@
             <b>Anthropic / Claude 协议地址</b>
             <span class="guide-tag">不带 <code>/v1</code></span>
           </div>
-          <p class="hint">适用于 Claude Code（命令行 / IDE 插件）与 CC Switch（<code>Claude</code> 页签）。</p>
+          <p class="hint">适用于 Claude Code（命令行 / IDE 插件）、Claude Desktop、CC Switch（<code>Claude</code> 页签）、Anthropic SDK，以及 Cline / Roo Code / Cherry Studio 的 Anthropic 原生模式。</p>
           <div class="guide-copy-line">
             <code id="val-api-root">https://sats4tokens.example</code>
             <button type="button" class="guide-copy-btn" data-copy-target="val-api-root">复制</button>
@@ -92,10 +92,10 @@
         </div>
         <div class="guide-url-card openai">
           <div class="guide-url-top">
-            <b>OpenAI 兼容 / Codex / DeepSeek 地址</b>
+            <b>OpenAI 兼容 / Codex / 全客户端地址</b>
             <span class="guide-tag">必须带 <code>/v1</code></span>
           </div>
-          <p class="hint">适用于 Codex CLI / 桌面端、CC Switch（<code>Codex</code> 页签），以及 DeepSeek / Qwen / Gemini / Grok / MiniMax 在 Cursor、Cline、OpenCode、OpenClaw、Chatbox、Cherry Studio、Open WebUI、OpenAI SDK 与图片生成中的接入。</p>
+          <p class="hint">适用于 Codex CLI / 桌面端、CC Switch（<code>Codex</code> 页签），以及 Claude 5.5 / DeepSeek / Gemini / GLM / Qwen / Grok / MiniMax 在 Cursor、Cline、OpenCode、OpenClaw、Chatbox、Cherry Studio、Open WebUI、OpenAI SDK 与图片生成中的接入。</p>
           <div class="guide-copy-line">
             <code id="val-api-base">https://sats4tokens.example/v1</code>
             <button type="button" class="guide-copy-btn" data-copy-target="val-api-base">复制</button>
@@ -119,7 +119,7 @@
           </div>
         </label>
         <label class="guide-field">
-          <span>Claude 模型（Claude Code CLI / IDE）</span>
+          <span>Claude 模型（全客户端 / Claude Code）</span>
           <select id="guide-cc-model" aria-label="Claude 主力模型">
             <option value="claude-sonnet-5-5">claude-sonnet-5-5</option>
           </select>
@@ -131,7 +131,7 @@
           </select>
         </label>
         <label class="guide-field">
-          <span>全客户端模型（DeepSeek / Qwen / Grok）</span>
+          <span>全客户端模型（Claude 5.5 / DeepSeek / Grok）</span>
           <select id="guide-chat-model" aria-label="全客户端通用模型">
             <option value="deepseek-flash">deepseek-flash</option>
           </select>
@@ -148,22 +148,20 @@
         <button type="button" role="tab" data-app="codex" aria-selected="false"><b>Codex CLI 与桌面端</b><small>官方 CLI（GPT）</small></button>
         <button type="button" role="tab" data-app="deepseek-models" aria-selected="false"><b>DeepSeek 与其他模型</b><small>全客户端 / SDK 通用</small></button>
         <button type="button" role="tab" data-app="cc-switch" aria-selected="false"><b>CC Switch</b><small>多应用切换 / 灾备</small></button>
-        <button type="button" role="tab" data-app="claude-desktop" aria-selected="false"><b>Claude 桌面 App</b><small>桌面端（受限）</small></button>
-        <button type="button" role="tab" data-app="opencode" aria-selected="false"><b>OpenCode</b><small>DeepSeek / Qwen / Grok</small></button>
+        <button type="button" role="tab" data-app="claude-desktop" aria-selected="false"><b>Claude 桌面 App</b><small>桌面端（已支持）</small></button>
+        <button type="button" role="tab" data-app="opencode" aria-selected="false"><b>OpenCode</b><small>Claude 5.5 / DeepSeek / Grok</small></button>
         <button type="button" role="tab" data-app="openclaw" aria-selected="false"><b>OpenClaw</b><small>智能体网关</small></button>
-        <button type="button" role="tab" data-app="openai-apps" aria-selected="false"><b>Cursor / Cline / 聊天 App</b><small>DeepSeek / Qwen / Gemini</small></button>
-        <button type="button" role="tab" data-app="code" aria-selected="false"><b>SDK、curl 与图片生成</b><small>Python / Node / HTTP</small></button>
+        <button type="button" role="tab" data-app="openai-apps" aria-selected="false"><b>Cursor / Cline / 聊天 App</b><small>Claude 5.5 / DeepSeek / Gemini</small></button>
+        <button type="button" role="tab" data-app="code" aria-selected="false"><b>SDK、curl 与图片生成</b><small>Anthropic / OpenAI / HTTP</small></button>
       </div>
 
       <!-- 1. Claude 桌面 App -->
       <article class="app-panel" data-panel="claude-desktop" role="tabpanel" hidden>
         <div class="guide-panel-head">
           <h3>Claude 桌面 App（Claude Desktop · macOS / Windows）</h3>
-          <span class="guide-pill warn-pill">当前建议优先使用 Claude Code（命令行 / IDE 插件）</span>
+          <span class="guide-pill">Anthropic 地址（不带 /v1）· 全系列 Claude 已支持</span>
         </div>
-        <div class="warn" style="margin-bottom:12px">
-          <strong>当前兼容提醒：</strong>目前 Claude 通道仅接受 <strong>Claude Code 客户端（命令行或 IDE 插件）</strong> 发起的请求。Claude Desktop 内的普通聊天模式在通用通道上线前可能会被上游拒绝；如需稳定使用 Claude，请优先切到 <a href="#app-tabs" data-jump-app="claude-code">Claude Code</a> 页签。
-        </div>
+        <p class="hint"><strong>全线在售 Claude 模型</strong>（<code>claude-opus-5-5</code>、<code>claude-sonnet-5-5</code>、<code>claude-haiku-5-5</code>、<code>claude-fable-5-2</code>）均已支持在 Claude Desktop（Chat / Code / Cowork）中直接使用标准模型名接入，Base URL 填 <code data-dyn-root>https://sats4tokens.example</code>（不带 <code>/v1</code>）。</p>
         <p class="hint"><strong>先分清这两个客户端：</strong>Claude 桌面 App（含 Chat / Code / Cowork 界面）与终端版 Claude Code 的配置<strong>互不共用</strong>。在 CC Switch 左侧栏中，带桌面角标的「<strong>Claude Desktop</strong>」和终端「<strong>Claude</strong>」是两个独立页签。</p>
 
         <div class="guide-two-col">
@@ -288,12 +286,14 @@
       <!-- 4. DeepSeek 与其他主流模型 -->
       <article class="app-panel" data-panel="deepseek-models" role="tabpanel" hidden>
         <div class="guide-panel-head">
-          <h3>DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7 与 MiniMax M3</h3>
+          <h3>Claude 5.5、DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7 与 MiniMax M3</h3>
           <span class="guide-pill">OpenAI 兼容地址（带 /v1）· 全客户端与 SDK 通用</span>
         </div>
-        <p class="hint"><strong>无客户端限制，现在就能直接接入任意 App 与脚本。</strong>不需要单独注册 DeepSeek、阿里通义、Google、xAI 或 MiniMax 账号——把任意 OpenAI 兼容客户端或 SDK 的 Base URL 指向 <code data-dyn-base>https://sats4tokens.example/v1</code>，点选下方模型即可直接复制配置。</p>
+        <p class="hint"><strong>无客户端限制，现在就能直接接入任意 App 与脚本。</strong>不需要单独注册 Anthropic、DeepSeek、阿里通义、Google、xAI 或 MiniMax 账号——把任意 OpenAI 兼容客户端或 SDK 的 Base URL 指向 <code data-dyn-base>https://sats4tokens.example/v1</code>（或用 <code data-dyn-root>https://sats4tokens.example</code> 不带 <code>/v1</code> 接 Anthropic 原生协议），点选下方模型即可直接复制配置。</p>
 
         <div id="other-model-chips" class="guide-chips" role="group" aria-label="快捷切换全客户端通用模型">
+          <button type="button" class="guide-chip" data-other-model="claude-sonnet-5-5" aria-pressed="false">Claude Sonnet 5.5 (claude-sonnet-5-5)</button>
+          <button type="button" class="guide-chip" data-other-model="claude-opus-5-5" aria-pressed="false">Claude Opus 5.5 (claude-opus-5-5)</button>
           <button type="button" class="guide-chip on" data-other-model="deepseek-v4.1-flash-1214" aria-pressed="true">DeepSeek V4.1 Flash (deepseek-v4.1-flash-1214)</button>
           <button type="button" class="guide-chip" data-other-model="deepseek-flash" aria-pressed="false">DeepSeek Flash (deepseek-flash)</button>
           <button type="button" class="guide-chip" data-other-model="deepseek-v4-pro" aria-pressed="false">DeepSeek V4 Pro (deepseek-v4-pro)</button>
@@ -389,11 +389,9 @@
       <article class="app-panel" data-panel="opencode" role="tabpanel" hidden>
         <div class="guide-panel-head">
           <h3>OpenCode</h3>
-          <span class="guide-pill">DeepSeek / Qwen / Gemini / Grok</span>
+          <span class="guide-pill">Claude 5.5 / DeepSeek / Gemini / Grok</span>
         </div>
-        <div class="warn" style="margin-bottom:12px">
-          <strong>当前兼容说明：</strong>目前 Claude 与 GPT 通道仅限官方 Claude Code / Codex 客户端（通用 API 通道计划后续上线）。在 OpenCode 中建议直接使用 <code>deepseek-flash</code>、<code>deepseek-v4-pro</code>、<code>qwen3.8-max</code>、<code>gemini-3.8-flash</code> 或 <code>grok-4.7</code>。
-        </div>
+        <p class="hint"><strong>Claude 5.5</strong>（<code>claude-opus-5-5</code>、<code>claude-sonnet-5-5</code>、<code>claude-haiku-5-5</code>、<code>claude-fable-5-2</code>）、DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7 与 MiniMax M3 均已在 OpenCode 中开箱即用。<em>（仅 GPT 通道目前限官方 Codex 客户端，通用 GPT 通道计划后续上线。）</em></p>
 
         <label class="guide-code-label" for="opencode-env">1. 在终端配置文件（<code>~/.zshrc</code> 或 <code>~/.bashrc</code>）中导出 Key</label>
         <textarea id="opencode-env" rows="3" readonly spellcheck="false" aria-label="OpenCode 环境变量"></textarea>
@@ -412,11 +410,9 @@
       <article class="app-panel" data-panel="openclaw" role="tabpanel" hidden>
         <div class="guide-panel-head">
           <h3>OpenClaw</h3>
-          <span class="guide-pill">DeepSeek / Qwen / Gemini / Grok</span>
+          <span class="guide-pill">Claude 5.5 / DeepSeek / Gemini / Grok</span>
         </div>
-        <div class="warn" style="margin-bottom:12px">
-          <strong>当前兼容说明：</strong>目前 Claude 与 GPT 通道仅限官方 Claude Code / Codex 客户端（通用 API 通道计划后续上线）。在 OpenClaw 中请优先通过 <code>openai-completions</code> 配置 <code>deepseek-flash</code>、<code>deepseek-v4-pro</code>、<code>qwen3.8-max</code>、<code>gemini-3.8-flash</code> 或 <code>grok-4.7</code>。
-        </div>
+        <p class="hint"><strong>Claude 5.5</strong>（<code>claude-opus-5-5</code>、<code>claude-sonnet-5-5</code>、<code>claude-haiku-5-5</code>、<code>claude-fable-5-2</code>）、DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7 与 MiniMax M3 均已支持在 OpenClaw 中通过 <code>openai-completions</code> 直接调用。<em>（仅 GPT 通道目前限官方 Codex 客户端，通用 GPT 通道计划后续上线。）</em></p>
 
         <label class="guide-code-label" for="openclaw-env">1. 添加到 <code>~/.openclaw/.env</code></label>
         <textarea id="openclaw-env" rows="3" readonly spellcheck="false" aria-label="OpenClaw .env 配置"></textarea>
@@ -436,11 +432,9 @@
       <article class="app-panel" data-panel="openai-apps" role="tabpanel" hidden>
         <div class="guide-panel-head">
           <h3>Cursor、Cline、Roo Code、Chatbox、Cherry Studio 与 Open WebUI</h3>
-          <span class="guide-pill">OpenAI 兼容客户端</span>
+          <span class="guide-pill">Claude 5.5 与全客户端模型开箱即用</span>
         </div>
-        <div class="warn" style="margin-bottom:12px">
-          <strong>当前可用模型提示：</strong>这类第三方客户端现在请使用 <strong>DeepSeek</strong>（<code>deepseek-flash</code>、<code>deepseek-v4-pro</code>）、<strong>Qwen</strong>（<code>qwen3.8-max</code>）、<strong>Gemini</strong>（<code>gemini-3.8-flash</code>）、<strong>Grok</strong>（<code>grok-4.7</code>）或 <strong>MiniMax</strong>（<code>minimax-m3</code>）。当前 Claude 与 GPT 通道仅限官方 Claude Code / Codex 客户端（后续上线通用客户端通道后即可直接切换）。
-        </div>
+        <p class="hint"><strong>Claude 5.5 现已开箱即用！</strong>可直接使用 <strong>Claude 5.5</strong>（<code>claude-opus-5-5</code>、<code>claude-sonnet-5-5</code>、<code>claude-haiku-5-5</code>、<code>claude-fable-5-2</code>）、<strong>DeepSeek V4.1</strong>（<code>deepseek-v4.1-flash-1214</code>、<code>deepseek-flash</code>、<code>deepseek-v4-pro</code>）、<strong>Gemini 4</strong>（<code>gemini-4-carbon</code>、<code>gemini-4-neon</code>）、<strong>GLM 5.4</strong>（<code>glm-5.4</code>）、<strong>Qwen 3.8</strong>（<code>qwen3.8-max</code>）、<strong>Grok 4.7</strong>（<code>grok-4.7</code>）或 <strong>MiniMax M3</strong>（<code>minimax-m3</code>）。<em>（仅 GPT 通道目前限官方 Codex 客户端，通用 GPT 通道计划后续上线。）</em></p>
 
         <label class="guide-code-label" for="oai-fields">通用 OpenAI 兼容三项参数</label>
         <textarea id="oai-fields" rows="4" readonly spellcheck="false" aria-label="OpenAI 兼容通用参数"></textarea>
@@ -451,15 +445,15 @@
         <div class="guide-app-cards">
           <div class="guide-step-box">
             <h4>Cursor</h4>
-            <p class="hint">打开 <strong>Settings → Models → OpenAI API Key</strong>，填入 Key 并打开 <strong>Override OpenAI Base URL</strong>，填入 <code data-dyn-base>https://sats4tokens.example/v1</code>，在 <strong>Add Custom Model</strong> 中添加 <code>deepseek-v4-pro</code>、<code>qwen3.8-max</code>、<code>gemini-3.8-flash</code> 或 <code>grok-4.7</code>。</p>
+            <p class="hint">打开 <strong>Settings → Models → OpenAI API Key</strong>，填入 Key 并打开 <strong>Override OpenAI Base URL</strong>，填入 <code data-dyn-base>https://sats4tokens.example/v1</code>，在 <strong>Add Custom Model</strong> 中添加 <code>claude-sonnet-5-5</code>、<code>claude-opus-5-5</code>、<code>deepseek-v4-pro</code>、<code>gemini-4-carbon</code> 或 <code>grok-4.7</code>。</p>
           </div>
           <div class="guide-step-box">
             <h4>Cline / Roo Code（VS Code）</h4>
-            <p class="hint">API Provider 选择 <strong>OpenAI Compatible</strong>，Base URL 填 <code data-dyn-base>https://sats4tokens.example/v1</code>，填入 Key 并填写 <code>deepseek-v4-pro</code>、<code>deepseek-flash</code>、<code>qwen3.8-max</code> 或 <code>grok-4.7</code>。（调用 Claude / GPT 请使用 Claude Code 或 Codex，待通用通道上线后开放。）</p>
+            <p class="hint">API Provider 选 <strong>OpenAI Compatible</strong>（Base URL 填 <code data-dyn-base>https://sats4tokens.example/v1</code>）可直接调用 <code>claude-sonnet-5-5</code>、<code>claude-opus-5-5</code>、<code>deepseek-v4-pro</code>、<code>gemini-4-carbon</code> 或 <code>grok-4.7</code>；也可选择 <strong>Anthropic</strong> 并填根地址 <code data-dyn-root>https://sats4tokens.example</code>（不带 <code>/v1</code>）直连 Claude <code>/v1/messages</code>。<em>（GPT 请使用 Codex。）</em></p>
           </div>
           <div class="guide-step-box">
             <h4>Chatbox / Cherry Studio / Open WebUI</h4>
-            <p class="hint">新建自定义 <strong>OpenAI 兼容</strong> 供应商，填入 Base URL <code data-dyn-base>https://sats4tokens.example/v1</code> 与 API Key，选择 DeepSeek、Qwen、Gemini、Grok 或 MiniMax 模型即可对话。</p>
+            <p class="hint">新建自定义 <strong>OpenAI 兼容</strong> 供应商，填入 Base URL <code data-dyn-base>https://sats4tokens.example/v1</code> 与 API Key（或新建 <strong>Anthropic</strong> 供应商填 <code data-dyn-root>https://sats4tokens.example</code> 不带 <code>/v1</code> 调用 Claude），即可选用 Claude 5.5、DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7 或 MiniMax M3。</p>
           </div>
         </div>
       </article>
@@ -468,10 +462,16 @@
       <article class="app-panel" data-panel="code" role="tabpanel" hidden>
         <div class="guide-panel-head">
           <h3>curl、Python、Node.js 与图片生成</h3>
-          <span class="guide-pill">连通测试与代码接入</span>
+          <span class="guide-pill">Anthropic /v1/messages + OpenAI /v1</span>
         </div>
-        <div class="warn" style="margin-bottom:12px">
-          <strong>SDK / curl 提示：</strong>下方代码默认使用全客户端通用的模型（<code>deepseek-flash</code>、<code>deepseek-v4-pro</code>、<code>qwen3.8-max</code>、<code>gemini-3.8-flash</code>、<code>grok-4.7</code>、<code>minimax-m3</code>）与 <code>gpt-image-2</code> 生图接口，开箱即用。当前 Claude 与 GPT 文本通道仅限官方 Claude Code / Codex 客户端，后续将上线通用 SDK 通道。
+        <p class="hint"><strong>SDK / curl 开箱即用：</strong>既可通过 Anthropic <code>/v1/messages</code>（根地址不带 <code>/v1</code>）或 OpenAI <code>/v1/chat/completions</code> 直接调用 <strong>Claude 5.5</strong>（<code>claude-opus-5-5</code>、<code>claude-sonnet-5-5</code>、<code>claude-haiku-5-5</code>、<code>claude-fable-5-2</code>），也可直接调用 DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7、MiniMax M3 与 <code>gpt-image-2</code> 生图接口。<em>（仅 GPT 文本通道目前限官方 Codex 客户端。）</em></p>
+
+        <div class="guide-step-box" style="margin-bottom:12px">
+          <h4>连通性测试：Anthropic Messages API（Claude 5.5 · 根地址不带 <code>/v1</code>）</h4>
+          <textarea id="curl-anthropic" rows="6" readonly spellcheck="false" aria-label="curl Anthropic Claude 测试"></textarea>
+          <div class="guide-code-actions">
+            <button type="button" class="primary" data-copy-target="curl-anthropic">复制 Anthropic curl</button>
+          </div>
         </div>
 
         <div class="guide-two-col">
@@ -529,11 +529,11 @@
             <tr><th>使用场景</th><th>推荐模型 ID</th><th>当前支持的客户端</th><th>Base URL</th></tr>
           </thead>
           <tbody>
-            <tr><td>Claude 主力编程</td><td><code id="tbl-cc-main">claude-sonnet-5-5</code></td><td>仅限 Claude Code（命令行 / IDE 插件）</td><td><code data-dyn-root>https://sats4tokens.example</code>（不带 <code>/v1</code>）</td></tr>
-            <tr><td>Claude 日常 / 性价比</td><td><code id="tbl-cc-sonnet">claude-sonnet-5-5</code></td><td>仅限 Claude Code（命令行 / IDE 插件）</td><td><code data-dyn-root>https://sats4tokens.example</code>（不带 <code>/v1</code>）</td></tr>
-            <tr><td>Claude 后台小任务（Haiku）</td><td><code id="tbl-cc-haiku">claude-haiku-5-5</code></td><td>仅限 Claude Code（命令行 / IDE 插件）</td><td><code data-dyn-root>https://sats4tokens.example</code>（不带 <code>/v1</code>）</td></tr>
-            <tr><td>Codex / GPT 主力</td><td><code id="tbl-codex-main">gpt-6-astra</code></td><td>仅限 Codex CLI / Codex 桌面端</td><td><code data-dyn-base>https://sats4tokens.example/v1</code>（带 <code>/v1</code>）</td></tr>
-            <tr><td>DeepSeek / Qwen / Gemini / Grok / MiniMax</td><td><code id="tbl-chat-fast">deepseek-flash</code></td><td><strong>全客户端与 SDK 通用</strong>（Cursor、Cline、Chatbox、OpenCode、OpenClaw、Python/Node/curl）</td><td><code data-dyn-base>https://sats4tokens.example/v1</code>（带 <code>/v1</code>）</td></tr>
+            <tr><td>Claude 主力编程</td><td><code id="tbl-cc-main">claude-sonnet-5-5</code></td><td><strong>全客户端与 SDK 通用</strong>（Claude Code、Claude Desktop、Cursor、Cline、OpenCode、OpenClaw、SDK、curl）</td><td><code data-dyn-root>https://sats4tokens.example</code>（不带 <code>/v1</code>）或 <code data-dyn-base>https://sats4tokens.example/v1</code></td></tr>
+            <tr><td>Claude 日常 / 性价比</td><td><code id="tbl-cc-sonnet">claude-sonnet-5-5</code></td><td><strong>全客户端与 SDK 通用</strong>（Claude Code、Claude Desktop、Cursor、Cline、Chatbox、SDK、curl）</td><td><code data-dyn-root>https://sats4tokens.example</code>（不带 <code>/v1</code>）或 <code data-dyn-base>https://sats4tokens.example/v1</code></td></tr>
+            <tr><td>Claude 后台小任务（Haiku）</td><td><code id="tbl-cc-haiku">claude-haiku-5-5</code></td><td><strong>全客户端与 SDK 通用</strong>（Claude Code、Claude Desktop、Cursor、Cline、SDK、curl）</td><td><code data-dyn-root>https://sats4tokens.example</code>（不带 <code>/v1</code>）或 <code data-dyn-base>https://sats4tokens.example/v1</code></td></tr>
+            <tr><td>Codex / GPT 主力</td><td><code id="tbl-codex-main">gpt-6-astra</code></td><td>仅限 Codex CLI / Codex 桌面端（<code>wire_api = "responses"</code>）</td><td><code data-dyn-base>https://sats4tokens.example/v1</code>（带 <code>/v1</code>）</td></tr>
+            <tr><td>DeepSeek V4.1 / Gemini 4 / GLM 5.4 / Qwen 3.8 / Grok 4.7 / MiniMax M3</td><td><code id="tbl-chat-fast">deepseek-flash</code></td><td><strong>全客户端与 SDK 通用</strong>（Cursor、Cline、Chatbox、OpenCode、OpenClaw、Python/Node/curl）</td><td><code data-dyn-base>https://sats4tokens.example/v1</code>（带 <code>/v1</code>）</td></tr>
             <tr><td>图片生成</td><td><code id="tbl-image-main">gpt-image-2</code></td><td>OpenAI Images API（<code>/v1/images/generations</code>）</td><td><code data-dyn-base>https://sats4tokens.example/v1</code>（带 <code>/v1</code>）</td></tr>
           </tbody>
         </table>
@@ -544,8 +544,8 @@
     <section id="troubleshooting" class="card guide-faq" aria-labelledby="faq-title">
       <h2 id="faq-title">常见报错快速排查</h2>
       <details>
-        <summary>在 Cursor / Cline / Chatbox / Python SDK / curl 里调 Claude 或 GPT 报 403 / 不支持该客户端</summary>
-        <p>目前 Claude 与 GPT 通道仅接受 <strong>Claude Code（命令行或 IDE 插件）</strong>（Claude 系列）与 <strong>Codex CLI / Codex 桌面端</strong>（GPT 系列），暂不支持第三方通用客户端或裸 SDK 直接调用（通用通道计划后续上线）。当前在 Cursor、Cline、Chatbox、OpenCode、OpenClaw 及自研脚本中，请选用 <strong>DeepSeek</strong>（<code>deepseek-flash</code>、<code>deepseek-v4-pro</code>）、<strong>Qwen</strong>（<code>qwen3.8-max</code>）、<strong>Gemini</strong>（<code>gemini-3.8-flash</code>）、<strong>Grok</strong>（<code>grok-4.7</code>）或 <strong>MiniMax</strong>（<code>minimax-m3</code>）。</p>
+        <summary>在 Cursor / Cline / Chatbox / Python SDK / curl 里调 GPT 报 403 / 不支持该客户端</summary>
+        <p>目前 GPT 通道（<code>gpt-6.3-astra</code>、<code>gpt-6-astra</code>、<code>gpt-6.1-sol</code>、<code>gpt-6.2-sol</code>）仅接受 <strong>Codex CLI / Codex 桌面端</strong>（<code>wire_api = "responses"</code>），暂不支持第三方通用客户端或裸 SDK 直接调用（通用 GPT 通道计划后续上线）。在 Cursor、Cline、Chatbox、OpenCode、OpenClaw 及自研脚本中，可直接选用 <strong>Claude 5.5</strong>（<code>claude-opus-5-5</code>、<code>claude-sonnet-5-5</code>、<code>claude-haiku-5-5</code>、<code>claude-fable-5-2</code>）、<strong>DeepSeek V4.1</strong>、<strong>Gemini 4</strong>、<strong>GLM 5.4</strong>、<strong>Qwen 3.8</strong>、<strong>Grok 4.7</strong> 或 <strong>MiniMax M3</strong>。</p>
       </details>
       <details>
         <summary>报 401 Invalid API Key / Unauthorized</summary>
@@ -582,7 +582,7 @@
       <h2 id="checklist-title">60 秒接入自检清单</h2>
       <ul id="guide-checklist" class="guide-checklist">
         <li><label><input type="checkbox" data-check-id="key"><span>已在 <a href="/buy">/buy</a> 购买 Key（或在 <a href="/claim">/claim</a> 领取试用 Key），并收藏好私密的 <code>/pay/…</code> 收据链接。</span></label></li>
-        <li><label><input type="checkbox" data-check-id="compat"><span>已选对模型与客户端：Claude 走 Claude Code（命令行 / IDE 插件），GPT 走 Codex，DeepSeek / Qwen / Gemini / Grok / MiniMax 通用所有 App 与 SDK。</span></label></li>
+        <li><label><input type="checkbox" data-check-id="compat"><span>已选对模型与客户端：Claude 5.5、DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7、MiniMax M3 通用所有 App 与 SDK；GPT 走 Codex CLI / 桌面端。</span></label></li>
         <li><label><input type="checkbox" data-check-id="url"><span>已按协议填对 Base URL：Anthropic / Claude 填 <code data-dyn-root>https://sats4tokens.example</code>（不带 <code>/v1</code>），Codex 与 OpenAI 兼容应用填 <code data-dyn-base>https://sats4tokens.example/v1</code>（带 <code>/v1</code>）。</span></label></li>
         <li><label><input type="checkbox" data-check-id="restart"><span>已彻底重启客户端（Claude Desktop / Codex 桌面端按 <code>⌘Q</code> 或托盘退出重开；CLI 新开终端窗口）并发送 <code>Reply OK only</code> 验证通过。</span></label></li>
       </ul>
