@@ -77,10 +77,14 @@ test('web/guide.js builds valid snippets for Claude, Codex, DeepSeek/Other, Open
     fs.writeFileSync(modPath, guideSrc);
     const mod = (await import(pathToFileURL(modPath).href)) as {
       GUIDE_APPS: ReadonlyArray<{ id: string }>;
+      OTHER_MODEL_PRESETS: ReadonlyArray<{ id: string; label: string }>;
       buildGuideSnippets: (opts: Record<string, unknown>) => Record<string, any>;
     };
 
     assert.equal(mod.GUIDE_APPS.length, 9);
+    assert.ok(mod.OTHER_MODEL_PRESETS.some((p) => p.id === 'deepseek-v4.1-flash-1214'));
+    assert.ok(mod.OTHER_MODEL_PRESETS.some((p) => p.id === 'gemini-4-carbon'));
+    assert.ok(mod.OTHER_MODEL_PRESETS.some((p) => p.id === 'glm-5.4'));
     const s = mod.buildGuideSnippets({
       base: 'https://sats4tokens.example/v1',
       key: 'sk-test-5678',

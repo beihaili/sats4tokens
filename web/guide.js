@@ -63,15 +63,17 @@ export const GUIDE_APPS = [
 const APP_IDS = new Set(GUIDE_APPS.map((a) => a.id));
 
 const CLAUDE_SONNET_PREF = ['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6'];
-const DEEPSEEK_PREF = ['deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash-uncensored', 'qwen3.8-max', 'gemini-3.8-flash', 'grok-4.7'];
+const DEEPSEEK_PREF = ['deepseek-v4.1-flash-1214', 'deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4.1-flash-uncensored', 'gemini-4-carbon', 'glm-5.4', 'qwen3.8-max'];
 const IMAGE_PREF = ['gpt-image-2', 'grok-imagine-image', 'grok-imagine-image-quality'];
 
 export const OTHER_MODEL_PRESETS = [
+  { id: 'deepseek-v4.1-flash-1214', label: 'DeepSeek V4.1 Flash' },
   { id: 'deepseek-flash', label: 'DeepSeek Flash' },
   { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
-  { id: 'deepseek-v4.1-flash-uncensored', label: 'DeepSeek V4.1 Uncensored' },
+  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon' },
+  { id: 'gemini-4-neon', label: 'Gemini 4 Neon' },
+  { id: 'glm-5.4', label: 'GLM 5.4' },
   { id: 'qwen3.8-max', label: 'Qwen 3.8 Max' },
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
   { id: 'grok-4.7', label: 'Grok 4.7' },
   { id: 'minimax-m3', label: 'MiniMax M3' },
 ];
@@ -237,7 +239,8 @@ export function buildGuideSnippets({
   const opencodeModels = {
     [other]: { name: other },
     [fallbackOther]: { name: fallbackOther },
-    'gemini-3.8-flash': { name: 'gemini-3.8-flash' },
+    'gemini-4-carbon': { name: 'gemini-4-carbon' },
+    'glm-5.4': { name: 'glm-5.4' },
     'grok-4.7': { name: 'grok-4.7' },
   };
   const opencodeJson = JSON.stringify({
@@ -260,7 +263,8 @@ export function buildGuideSnippets({
   const openclawModels = [
     { id: other, name: other, input: ['text'], contextWindow: 128000 },
     { id: fallbackOther, name: fallbackOther, input: ['text'], contextWindow: 128000 },
-    { id: 'gemini-3.8-flash', name: 'gemini-3.8-flash', input: ['text', 'image'], contextWindow: 128000 },
+    { id: 'gemini-4-carbon', name: 'gemini-4-carbon', input: ['text', 'image'], contextWindow: 200000 },
+    { id: 'glm-5.4', name: 'glm-5.4', input: ['text'], contextWindow: 128000 },
     { id: 'grok-4.7', name: 'grok-4.7', input: ['text'], contextWindow: 128000 },
   ];
   const openclawJson = JSON.stringify({
@@ -268,7 +272,7 @@ export function buildGuideSnippets({
       defaults: {
         model: {
           primary: `${b.slug}/${other}`,
-          fallbacks: [`${b.slug}/${fallbackOther}`, `${b.slug}/gemini-3.8-flash`],
+          fallbacks: [`${b.slug}/${fallbackOther}`, `${b.slug}/gemini-4-carbon`],
         },
       },
     },

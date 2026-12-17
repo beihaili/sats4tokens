@@ -41,7 +41,7 @@
         </div>
       </div>
       <h1>把你的应用接入 Sats4Tokens</h1>
-      <p class="tag">一把预付 API Key 即可用于 Claude Code 命令行与 IDE 插件（Claude 系列）、Codex CLI / 桌面端（GPT 系列），以及任意 OpenAI 兼容客户端与 SDK（DeepSeek、Qwen 3.8、Gemini 3.8 Flash、Grok 4.7、MiniMax M3）。选择下方应用直接复制配置即可跑通。</p>
+      <p class="tag">一把预付 API Key 即可用于 Claude Code 命令行与 IDE 插件（Claude 系列）、Codex CLI / 桌面端（GPT 系列，含最新 <code>gpt-6.3-astra</code>），以及任意 OpenAI 兼容客户端与 SDK（DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7、MiniMax M3）。选择下方应用直接复制配置即可跑通。</p>
       <div class="guide-hero-actions">
         <a class="button primary" href="/buy">购买 API Key（€1 起）→</a>
         <a class="button" href="#troubleshooting">常见报错排查</a>
@@ -65,8 +65,8 @@
           <p class="hint">当前 GPT 通道仅支持 <strong>Codex CLI</strong> 与 <strong>Codex 桌面端</strong>（<code>wire_api = "responses"</code>）。暂不支持直接接入第三方通用客户端或裸 SDK/curl，后续将上线通用客户端可用的 GPT 通道。</p>
         </div>
         <div class="guide-step-box">
-          <h4>DeepSeek / Qwen / Gemini / Grok / MiniMax → 全客户端通用</h4>
-          <p class="hint"><strong>无客户端限制，现在即可直接接入任何工具。</strong>在 Cursor、Cline、Roo Code、Chatbox、Cherry Studio、Open WebUI、OpenCode、OpenClaw、Python/Node SDK 与 curl 中均可直接调用 <code>deepseek-flash</code>、<code>deepseek-v4-pro</code>、<code>qwen3.8-max</code>、<code>gemini-3.8-flash</code>、<code>grok-4.7</code>、<code>minimax-m3</code>。</p>
+          <h4>DeepSeek V4.1 / Gemini 4 / GLM 5.4 / Qwen / Grok → 全客户端通用</h4>
+          <p class="hint"><strong>无客户端限制，现在即可直接接入任何工具。</strong>在 Cursor、Cline、Roo Code、Chatbox、Cherry Studio、Open WebUI、OpenCode、OpenClaw、Python/Node SDK 与 curl 中均可直接调用 <code>deepseek-v4.1-flash-1214</code>、<code>deepseek-flash</code>、<code>deepseek-v4-pro</code>、<code>gemini-4-carbon</code>、<code>gemini-4-neon</code>、<code>glm-5.4</code>、<code>qwen3.8-max</code>、<code>grok-4.7</code>、<code>minimax-m3</code>。</p>
         </div>
       </div>
     </section>
@@ -288,17 +288,19 @@
       <!-- 4. DeepSeek 与其他主流模型 -->
       <article class="app-panel" data-panel="deepseek-models" role="tabpanel" hidden>
         <div class="guide-panel-head">
-          <h3>DeepSeek、Qwen 3.8、Gemini 3.8 Flash、Grok 4.7 与 MiniMax M3</h3>
+          <h3>DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7 与 MiniMax M3</h3>
           <span class="guide-pill">OpenAI 兼容地址（带 /v1）· 全客户端与 SDK 通用</span>
         </div>
         <p class="hint"><strong>无客户端限制，现在就能直接接入任意 App 与脚本。</strong>不需要单独注册 DeepSeek、阿里通义、Google、xAI 或 MiniMax 账号——把任意 OpenAI 兼容客户端或 SDK 的 Base URL 指向 <code data-dyn-base>https://sats4tokens.example/v1</code>，点选下方模型即可直接复制配置。</p>
 
         <div id="other-model-chips" class="guide-chips" role="group" aria-label="快捷切换全客户端通用模型">
-          <button type="button" class="guide-chip on" data-other-model="deepseek-flash" aria-pressed="true">DeepSeek Flash (deepseek-flash)</button>
+          <button type="button" class="guide-chip on" data-other-model="deepseek-v4.1-flash-1214" aria-pressed="true">DeepSeek V4.1 Flash (deepseek-v4.1-flash-1214)</button>
+          <button type="button" class="guide-chip" data-other-model="deepseek-flash" aria-pressed="false">DeepSeek Flash (deepseek-flash)</button>
           <button type="button" class="guide-chip" data-other-model="deepseek-v4-pro" aria-pressed="false">DeepSeek V4 Pro (deepseek-v4-pro)</button>
-          <button type="button" class="guide-chip" data-other-model="deepseek-v4.1-flash-uncensored" aria-pressed="false">DeepSeek V4.1 Uncensored (deepseek-v4.1-flash-uncensored)</button>
+          <button type="button" class="guide-chip" data-other-model="gemini-4-carbon" aria-pressed="false">Gemini 4 Carbon (gemini-4-carbon)</button>
+          <button type="button" class="guide-chip" data-other-model="gemini-4-neon" aria-pressed="false">Gemini 4 Neon (gemini-4-neon)</button>
+          <button type="button" class="guide-chip" data-other-model="glm-5.4" aria-pressed="false">GLM 5.4 (glm-5.4)</button>
           <button type="button" class="guide-chip" data-other-model="qwen3.8-max" aria-pressed="false">Qwen 3.8 Max (qwen3.8-max)</button>
-          <button type="button" class="guide-chip" data-other-model="gemini-3.8-flash" aria-pressed="false">Gemini 3.8 Flash (gemini-3.8-flash)</button>
           <button type="button" class="guide-chip" data-other-model="grok-4.7" aria-pressed="false">Grok 4.7 (grok-4.7)</button>
           <button type="button" class="guide-chip" data-other-model="minimax-m3" aria-pressed="false">MiniMax M3 (minimax-m3)</button>
         </div>

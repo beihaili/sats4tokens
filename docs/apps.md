@@ -12,8 +12,8 @@ One prepaid API key works across every model on the gateway — no account, no K
 | Model family | Supported clients today | Base URL |
 |---|---|---|
 | **Claude** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) | **Claude Code (terminal CLI or VS Code / JetBrains IDE extension)** only. Third-party apps, standalone chat UIs, and raw SDKs/curl (Cline, Cursor, Chatbox, Python/Node SDK) are not yet supported on current Claude routes — general-API Claude routes are planned next. | `https://relayups.example` (**NO `/v1`**) |
-| **GPT** (`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`, etc.) | **Codex CLI** & **Codex Desktop** (`wire_api = "responses"`) only. Third-party apps & raw SDKs/curl are not yet supported on current GPT routes — general-API GPT routes are planned next. | `https://relayups.example/v1` (**WITH `/v1`**) |
-| **DeepSeek, Qwen 3.8, Gemini 3.8 Flash, Grok 4.7, MiniMax M3** | **All apps & SDKs** — Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl. No client restriction. | `https://relayups.example/v1` (**WITH `/v1`**) |
+| **GPT** (`gpt-6.3-astra`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`, etc.) | **Codex CLI** & **Codex Desktop** (`wire_api = "responses"`) only. Third-party apps & raw SDKs/curl are not yet supported on current GPT routes — general-API GPT routes are planned next. | `https://relayups.example/v1` (**WITH `/v1`**) |
+| **DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3** | **All apps & SDKs** — Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl. No client restriction. | `https://relayups.example/v1` (**WITH `/v1`**) |
 | **Images** (`gpt-image-2`, `grok-imagine-image`) | OpenAI Images API (`/v1/images/generations`, `/v1/images/edits`). | `https://relayups.example/v1` (**WITH `/v1`**) |
 
 Never paste a specific endpoint path (like `/v1/responses` or `/v1/chat/completions`) into a **Base URL** field.
@@ -153,9 +153,10 @@ After changing providers, fully quit and reopen Codex Desktop, then start a **ne
 **No client restriction — works in every OpenAI-compatible app, agent framework, and custom script today.** You do not need separate DeepSeek, Alibaba, Google, xAI, or MiniMax accounts.
 
 Live model IDs (check `/buy#s1` for your deployment's current catalog):
-- **DeepSeek:** `deepseek-flash`, `deepseek-v4-pro`, `deepseek-v4.1-flash-uncensored`
+- **DeepSeek:** `deepseek-v4.1-flash-1214`, `deepseek-flash`, `deepseek-v4-pro`, `deepseek-v4.1-flash-uncensored`
+- **Google Gemini:** `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash`
+- **Zhipu GLM:** `glm-5.4`
 - **Alibaba Qwen:** `qwen3.8-max`, `qwen3.8-flash`
-- **Google Gemini:** `gemini-3.8-flash`
 - **xAI Grok:** `grok-4.7`, `grok-4.6`, `grok-4.5`
 - **MiniMax:** `minimax-m3`, `minimax-m2.5`
 

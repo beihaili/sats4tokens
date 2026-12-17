@@ -41,7 +41,7 @@
         </div>
       </div>
       <h1>Connect your apps to Sats4Tokens</h1>
-      <p class="tag">One prepaid API key works across Claude Code CLI &amp; IDE extensions (Claude models), Codex CLI &amp; Desktop (GPT models), and every OpenAI-compatible app or SDK (DeepSeek, Qwen 3.8, Gemini 3.8 Flash, Grok 4.7, MiniMax M3). Pick your app below and copy a working config.</p>
+      <p class="tag">One prepaid API key works across Claude Code CLI &amp; IDE extensions (Claude models), Codex CLI &amp; Desktop (GPT models including <code>gpt-6.3-astra</code>), and every OpenAI-compatible app or SDK (DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3). Pick your app below and copy a working config.</p>
       <div class="guide-hero-actions">
         <a class="button primary" href="/buy">Get a key (from €1) →</a>
         <a class="button" href="#troubleshooting">Troubleshooting</a>
@@ -65,8 +65,8 @@
           <p class="hint">Current GPT routes accept <strong>Codex CLI</strong> and <strong>Codex Desktop</strong> (<code>wire_api = "responses"</code>) only. Calling GPT from third-party apps or raw SDKs/curl is not yet supported — general-API GPT routes are coming soon.</p>
         </div>
         <div class="guide-step-box">
-          <h4>DeepSeek, Qwen, Gemini, Grok, MiniMax → All apps &amp; SDKs</h4>
-          <p class="hint"><strong>No client restriction.</strong> Use <code>deepseek-flash</code>, <code>deepseek-v4-pro</code>, <code>qwen3.8-max</code>, <code>gemini-3.8-flash</code>, <code>grok-4.7</code>, and <code>minimax-m3</code> freely in Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl.</p>
+          <h4>DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen, Grok → All apps &amp; SDKs</h4>
+          <p class="hint"><strong>No client restriction.</strong> Use <code>deepseek-v4.1-flash-1214</code>, <code>deepseek-flash</code>, <code>deepseek-v4-pro</code>, <code>gemini-4-carbon</code>, <code>gemini-4-neon</code>, <code>glm-5.4</code>, <code>qwen3.8-max</code>, <code>grok-4.7</code>, and <code>minimax-m3</code> freely in Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl.</p>
         </div>
       </div>
     </section>
@@ -288,17 +288,19 @@
       <!-- 4. DeepSeek & Other Models (Qwen, Gemini, Grok, MiniMax) -->
       <article class="app-panel" data-panel="deepseek-models" role="tabpanel" hidden>
         <div class="guide-panel-head">
-          <h3>DeepSeek, Qwen 3.8, Gemini 3.8 Flash, Grok 4.7 &amp; MiniMax M3</h3>
+          <h3>DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7 &amp; MiniMax M3</h3>
           <span class="guide-pill">OpenAI URL (WITH /v1) · Works in Every App &amp; SDK</span>
         </div>
         <p class="hint"><strong>No client restriction — works everywhere today.</strong> You do not need separate DeepSeek, Alibaba, Google, xAI, or MiniMax accounts. Point any OpenAI-compatible app or SDK at <code data-dyn-base>https://sats4tokens.example/v1</code> and pick a model ID below.</p>
 
         <div id="other-model-chips" class="guide-chips" role="group" aria-label="Quick-pick all-client model">
-          <button type="button" class="guide-chip on" data-other-model="deepseek-flash" aria-pressed="true">DeepSeek Flash (deepseek-flash)</button>
+          <button type="button" class="guide-chip on" data-other-model="deepseek-v4.1-flash-1214" aria-pressed="true">DeepSeek V4.1 Flash (deepseek-v4.1-flash-1214)</button>
+          <button type="button" class="guide-chip" data-other-model="deepseek-flash" aria-pressed="false">DeepSeek Flash (deepseek-flash)</button>
           <button type="button" class="guide-chip" data-other-model="deepseek-v4-pro" aria-pressed="false">DeepSeek V4 Pro (deepseek-v4-pro)</button>
-          <button type="button" class="guide-chip" data-other-model="deepseek-v4.1-flash-uncensored" aria-pressed="false">DeepSeek V4.1 Uncensored (deepseek-v4.1-flash-uncensored)</button>
+          <button type="button" class="guide-chip" data-other-model="gemini-4-carbon" aria-pressed="false">Gemini 4 Carbon (gemini-4-carbon)</button>
+          <button type="button" class="guide-chip" data-other-model="gemini-4-neon" aria-pressed="false">Gemini 4 Neon (gemini-4-neon)</button>
+          <button type="button" class="guide-chip" data-other-model="glm-5.4" aria-pressed="false">GLM 5.4 (glm-5.4)</button>
           <button type="button" class="guide-chip" data-other-model="qwen3.8-max" aria-pressed="false">Qwen 3.8 Max (qwen3.8-max)</button>
-          <button type="button" class="guide-chip" data-other-model="gemini-3.8-flash" aria-pressed="false">Gemini 3.8 Flash (gemini-3.8-flash)</button>
           <button type="button" class="guide-chip" data-other-model="grok-4.7" aria-pressed="false">Grok 4.7 (grok-4.7)</button>
           <button type="button" class="guide-chip" data-other-model="minimax-m3" aria-pressed="false">MiniMax M3 (minimax-m3)</button>
         </div>

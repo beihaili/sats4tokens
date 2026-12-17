@@ -12,8 +12,8 @@
 | 模型系列 | 当前支持的客户端 | Base URL 怎么填 |
 |---|---|---|
 | **Claude 系列**（`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-2` 等） | **目前仅限 Claude Code 客户端（命令行 CLI 或 VS Code / JetBrains IDE 插件）**。暂不支持第三方通用客户端、独立聊天软件或裸 SDK/curl（Cline、Cursor、Chatbox、Python/Node SDK），后续将上线通用客户端可用的 Claude 通道。 | `https://relayups.example`（**不带 `/v1`**） |
-| **GPT 系列**（`gpt-6-astra`、`gpt-6.1-sol`、`gpt-6.2-sol` 等） | **目前仅限 Codex CLI 与 Codex 桌面端**（`wire_api = "responses"`）。暂不支持直接接入第三方通用客户端或裸 SDK/curl，后续将上线通用客户端可用的 GPT 通道。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
-| **DeepSeek、Qwen 3.8、Gemini 3.8 Flash、Grok 4.7、MiniMax M3** | **全客户端与 SDK 通用**——Cursor、Cline、Roo Code、Chatbox、Cherry Studio、Open WebUI、OpenCode、OpenClaw、Python/Node SDK 与 curl 均可直接使用，无客户端限制。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
+| **GPT 系列**（`gpt-6.3-astra`、`gpt-6-astra`、`gpt-6.1-sol`、`gpt-6.2-sol` 等） | **目前仅限 Codex CLI 与 Codex 桌面端**（`wire_api = "responses"`）。暂不支持直接接入第三方通用客户端或裸 SDK/curl，后续将上线通用客户端可用的 GPT 通道。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
+| **DeepSeek V4.1、Gemini 4、GLM 5.4、Qwen 3.8、Grok 4.7、MiniMax M3** | **全客户端与 SDK 通用**——Cursor、Cline、Roo Code、Chatbox、Cherry Studio、Open WebUI、OpenCode、OpenClaw、Python/Node SDK 与 curl 均可直接使用，无客户端限制。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
 | **图片生成**（`gpt-image-2`、`grok-imagine-image`） | OpenAI Images API（`/v1/images/generations`、`/v1/images/edits`）。 | `https://relayups.example/v1`（**必须带 `/v1`**） |
 
 切勿把具体接口路径（例如 `/v1/responses` 或 `/v1/chat/completions`）直接填进 **Base URL** 框里。
@@ -153,9 +153,10 @@ codex -c model_provider=relayups -m gpt-6-astra
 **无客户端限制，现在即可直接接入任意 OpenAI 兼容客户端、Agent 框架与脚本。** 无需分别注册 DeepSeek、阿里通义、Google、xAI 或 MiniMax 官方账号。
 
 当前在售模型 ID（以站点 `/buy#s1` 实时目录为准）：
-- **DeepSeek：** `deepseek-flash`、`deepseek-v4-pro`、`deepseek-v4.1-flash-uncensored`
+- **DeepSeek：** `deepseek-v4.1-flash-1214`、`deepseek-flash`、`deepseek-v4-pro`、`deepseek-v4.1-flash-uncensored`
+- **Google Gemini：** `gemini-4-carbon`、`gemini-4-neon`、`gemini-4-hydrogen`、`gemini-3.8-flash`
+- **智谱 GLM：** `glm-5.4`
 - **阿里通义 Qwen：** `qwen3.8-max`、`qwen3.8-flash`
-- **Google Gemini：** `gemini-3.8-flash`
 - **xAI Grok：** `grok-4.7`、`grok-4.6`、`grok-4.5`
 - **MiniMax：** `minimax-m3`、`minimax-m2.5`
 
