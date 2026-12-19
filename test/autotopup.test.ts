@@ -347,3 +347,211 @@ test('engine: two ticks at once share one pass (no double order)', async () => {
   assert.equal(autos(fx).length, 1);
   assert.equal(fx.pays.length, 1);
 });
+
+test('engine: off/reconfigure across remaining(), newTopup(), and invoice() never crashes, diverges disk, or pays stale config', async () => {
+  {
+    const k = soldKey({ money: '10', below: 5, perDay: 20 });
+    const data = emptyLedger();
+    data.orders.push(k);
+    let disk = JSON.stringify(data);
+    let releaseNewTopup!: () => void;
+    const enteredNewTopup = new Promise<void>((resolve) => {
+      releaseNewTopup = resolve;
+    });
+    let unblock!: () => void;
+    const gate = new Promise<void>((resolve) => { unblock = resolve; });
+    const logs: string[] = [];
+    let payCalls = 0;
+
+    const auto1 = new AutoTopups({
+      data: () => data,
+      save: () => void (disk = JSON.stringify(data)),
+      remaining: async () => 0.1,
+      newTopup: async (key, money) => {
+        releaseNewTopup();
+        await gate;
+        const o = makeTopupOrder(key, money, { ...opts, now: NOW });
+        o.topup!.auto = {};
+        data.orders.push(o);
+        disk = JSON.stringify(data);
+        return o;
+      },
+      invoice: async (id) => `lnbc-${id}`,
+      checkSoon: () => {},
+      pay: async () => { payCalls++; return { preimage: '00' }; },
+      now: () => NOW,
+      log: (line) => void logs.push(line),
+    });
+
+    const tickP = auto1.tick();
+    await enteredNewTopup;
+    delete k.auto;
+    disk = JSON.stringify(data);
+    unblock();
+    await tickP;
+
+    const memOrder = data.orders.find((o) => o.kind === 'keytopup')!;
+    const reloaded = JSON.parse(disk) as typeof data;
+    const diskOrder = reloaded.orders.find((o) => o.kind === 'keytopup')!;
+    assert.equal(payCalls, 0);
+    assert.deepEqual(logs, []);
+    assert.equal(memOrder.topup?.auto?.outcome, 'declined');
+    assert.equal(diskOrder.topup?.auto?.outcome, 'declined');
+    assert.equal(pendingMoney(reloaded, NOW), 0);
+
+    const reloadedKey = reloaded.orders.find((o) => o.kind === 'key')!;
+    const wallet2 = fakeWallet();
+    reloadedKey.auto = { nwc: wallet2.uri, wallet: wallet2.wallet, relay: 'relay.example.com', money: '1', below: 0.05, perDay: 1, since: NOW + 1, failures: 0 };
+    const auto2 = new AutoTopups({
+      data: () => reloaded,
+      save: () => void (disk = JSON.stringify(reloaded)),
+      remaining: async () => 50,
+      newTopup: async () => { throw new Error('must not create order when balance ok'); },
+      invoice: async (id) => `lnbc-${id}`,
+      checkSoon: () => {},
+      pay: async () => { payCalls++; return { preimage: '00' }; },
+      now: () => NOW + 2,
+      log: () => {},
+    });
+    await auto2.tick();
+    assert.equal(payCalls, 0);
+  }
+
+  {
+    const k = soldKey({ money: '10', below: 50, perDay: 100 });
+    const data = emptyLedger();
+    data.orders.push(k);
+    let entered!: () => void;
+    const enteredP = new Promise<void>((r) => { entered = r; });
+    let release!: (v: number) => void;
+    let newTopupCalls = 0;
+    let payCalls = 0;
+
+    const auto = new AutoTopups({
+      data: () => data,
+      save: () => {},
+      remaining: () => { entered(); return new Promise<number>((r) => { release = r; }); },
+      newTopup: async () => { newTopupCalls++; throw new Error('must not order stale money'); },
+      invoice: async () => 'lnbc',
+      checkSoon: () => {},
+      pay: async () => { payCalls++; return { preimage: '00' }; },
+      now: () => NOW,
+      log: () => {},
+    });
+
+    const tickP = auto.tick();
+    await enteredP;
+    const w2 = fakeWallet();
+    k.auto = { nwc: w2.uri, wallet: w2.wallet, relay: 'relay.example.com', money: '1', below: 5, perDay: 2, since: NOW + 1, failures: 0 };
+    release(0.5);
+    await tickP;
+    assert.equal(newTopupCalls, 0);
+    assert.equal(payCalls, 0);
+  }
+
+  for (const invoiceFails of [false, true]) {
+    const k = soldKey({ money: '10', below: 50, perDay: 100 });
+    const data = emptyLedger();
+    data.orders.push(k);
+    let disk = JSON.stringify(data);
+    let entered!: () => void;
+    const enteredP = new Promise<void>((r) => { entered = r; });
+    let finishInvoice!: () => void;
+    const invGate = new Promise<void>((r) => { finishInvoice = r; });
+    let payCalls = 0;
+    const logs: string[] = [];
+
+    const auto = new AutoTopups({
+      data: () => data,
+      save: () => void (disk = JSON.stringify(data)),
+      remaining: async () => 0.1,
+      newTopup: async (key, money) => {
+        const o = makeTopupOrder(key, money, { ...opts, now: NOW });
+        o.topup!.auto = {};
+        data.orders.push(o);
+        disk = JSON.stringify(data);
+        return o;
+      },
+      invoice: async (id) => {
+        entered();
+        await invGate;
+        if (invoiceFails) throw new Error('mint down');
+        return `lnbc-${id}`;
+      },
+      checkSoon: () => {},
+      pay: async () => { payCalls++; return { preimage: '00' }; },
+      now: () => NOW,
+      log: (l) => void logs.push(l),
+    });
+
+    const tickP = auto.tick();
+    await enteredP;
+    delete k.auto;
+    disk = JSON.stringify(data);
+    finishInvoice();
+    await tickP;
+    assert.equal(payCalls, 0);
+    assert.equal(logs.some((l) => /Cannot read/.test(l)), false);
+    const reloaded = JSON.parse(disk) as typeof data;
+    const diskOrder = reloaded.orders.find((o) => o.kind === 'keytopup')!;
+    assert.equal(diskOrder.topup?.auto?.sentAt, undefined);
+    assert.equal(diskOrder.topup?.auto?.outcome, 'declined');
+  }
+
+  {
+    const k = soldKey({ money: '1', below: 5, perDay: 2, since: NOW + 100 });
+    const stale = makeTopupOrder(k, '10', { ...opts, now: NOW });
+    stale.topup!.auto = {};
+    const { fx, auto } = engine(k);
+    fx.data.orders.push(stale);
+    fx.now = NOW + 200;
+    await auto.tick();
+    assert.equal(fx.pays.length, 0);
+    assert.equal(stale.topup!.auto!.outcome, 'declined');
+    assert.equal(fx.disk().orders[1].topup.auto.outcome, 'declined');
+  }
+});
+
+test('engine: isClosed aborts tick across keys and before creating orders or paying invoices', async () => {
+  const k1 = soldKey({ money: '2' });
+  const k2 = soldKey({ money: '2' });
+  k2.apiKey!.tokenId = 8;
+  const data = emptyLedger();
+  data.orders.push(k1, k2);
+  let closed = false;
+  let remainingCalls = 0;
+  let newTopupCalls = 0;
+  let payCalls = 0;
+  let entered!: () => void;
+  const enteredP = new Promise<void>((r) => { entered = r; });
+  let release!: (v: number) => void;
+
+  const auto = new AutoTopups({
+    data: () => data,
+    save: () => {},
+    remaining: async (tokenId) => {
+      remainingCalls++;
+      if (tokenId === k1.apiKey!.tokenId) {
+        entered();
+        return new Promise<number>((r) => { release = r; });
+      }
+      return 0.1;
+    },
+    newTopup: async () => { newTopupCalls++; throw new Error('must not create order while closed'); },
+    invoice: async () => 'lnbc',
+    checkSoon: () => {},
+    pay: async () => { payCalls++; return { preimage: '00' }; },
+    now: () => NOW,
+    log: () => {},
+    isClosed: () => closed,
+  });
+
+  const tickP = auto.tick();
+  await enteredP;
+  closed = true;
+  release(0.1);
+  await tickP;
+  assert.equal(remainingCalls, 1);
+  assert.equal(newTopupCalls, 0);
+  assert.equal(payCalls, 0);
+});

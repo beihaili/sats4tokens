@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
+import type { Socket } from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import QRCode from 'qrcode';
@@ -15,7 +16,7 @@ import { btcPrice, fiat, usdPerFiat, accountRate } from './price.ts';
 import { tiers, bonuses, currencies, accountPrincipal } from './shop-pricing.ts';
 import { KeyShop } from './keyshop.ts';
 import { Network } from './upstreams.ts';
-import { AutoTopups, checkNwc, checkSettings, publicAuto } from './autotopup.ts';
+import { AutoTopups, checkNwc, checkSettings, openAutoOrder, publicAuto, type AutoTopup } from './autotopup.ts';
 import { payInvoice, walletInfo } from './nwc.ts';
 import { compare } from './compare.ts';
 import { Funnel, cleanRef } from './funnel.ts';
@@ -103,44 +104,153 @@ class BodyTooLargeError extends Error {
   }
 }
 
+class BodyTimeoutError extends Error {
+  constructor() {
+    super('request body timeout');
+  }
+}
+
+class ShutdownAbortError extends Error {
+  constructor() {
+    super('server shutting down');
+  }
+}
+
+class ClientAbortedError extends Error {
+  constructor() {
+    super('request aborted');
+  }
+}
+
+export interface ReadBodyOptions {
+  signal?: AbortSignal;
+  shutdownSignal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+const MAX_BODY_BYTES = 64 * 1024;
+const BODY_TIMEOUT_MS = 10_000;
+const CLOSE_GRACE_MS = 250;
+const DRAIN_413_MS = 200;
 const MAX_OPEN_TOPUPS = 3;
 const AUTO_AMOUNTS = ['1', '2', '5', '10'];
 const WEB_ROOT = path.resolve(import.meta.dirname, '..', 'web');
 
-function send(res: http.ServerResponse, code: number, body: unknown, type = 'application/json'): void {
-  const headers: http.OutgoingHttpHeaders = { 'content-type': type, 'cache-control': 'no-store' };
-  if (code === 413) headers.connection = 'close';
-  res.writeHead(code, headers);
-  const payload = typeof body === 'string' ? body : JSON.stringify(body);
-  if (code === 413) {
-    const socket = res.socket;
-    res.end(payload, () => {
-      res.req?.resume();
-      if (socket && !socket.destroyed) socket.destroySoon();
-    });
-    return;
+function isClientAbortError(e: unknown, req?: http.IncomingMessage, res?: http.ServerResponse): boolean {
+  if (e instanceof ClientAbortedError) return true;
+  if (!e || typeof e !== 'object') return false;
+  const err = e as NodeJS.ErrnoException;
+  if (err.message === 'aborted' && err.code === 'ECONNRESET') return true;
+  if (req?.destroyed || res?.destroyed) {
+    return err.code === 'ECONNRESET' || err.code === 'EPIPE' || err.code === 'ERR_STREAM_PREMATURE_CLOSE';
   }
-  res.end(payload);
+  return false;
 }
 
-async function readBody(req: AsyncIterable<string | Uint8Array>): Promise<string> {
+function raceAbort<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  if (signal.aborted) {
+    p.catch(() => {});
+    return Promise.reject(new ClientAbortedError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new ClientAbortedError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+async function readBody(req: AsyncIterable<string | Uint8Array>, opts?: ReadBodyOptions): Promise<string> {
+  if (opts?.shutdownSignal?.aborted) throw new ShutdownAbortError();
+  if (opts?.signal?.aborted) throw new ClientAbortedError();
+  const clHeader = (req as Partial<http.IncomingMessage>).headers?.['content-length'];
+  if (clHeader !== undefined) {
+    const raw = Array.isArray(clHeader) ? clHeader[0] : clHeader;
+    const declared = Number(raw);
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new BodyTooLargeError();
+  }
+  if (typeof (req as Partial<http.IncomingMessage>).on === 'function') {
+    const stream = req as http.IncomingMessage;
+    if (stream.readableEnded) return '';
+    if (stream.destroyed && !stream.complete) throw new ClientAbortedError();
+    return new Promise<string>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      let total = 0;
+      let settled = false;
+      const finish = (err?: unknown, value?: string) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        stream.off('data', onData);
+        stream.off('end', onEnd);
+        stream.off('error', onError);
+        stream.off('aborted', onAborted);
+        stream.off('close', onClose);
+        opts?.signal?.removeEventListener('abort', onSignalAbort);
+        opts?.shutdownSignal?.removeEventListener('abort', onShutdownAbort);
+        if (err !== undefined) reject(err);
+        else resolve(value ?? '');
+      };
+      const onData = (chunk: string | Uint8Array) => {
+        const buf = typeof chunk === 'string'
+          ? Buffer.from(chunk)
+          : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+        total += buf.length;
+        if (total > MAX_BODY_BYTES) {
+          finish(new BodyTooLargeError());
+          return;
+        }
+        chunks.push(buf);
+      };
+      const onEnd = () => finish(undefined, Buffer.concat(chunks, total).toString('utf8'));
+      const onError = (e: Error) => finish(e);
+      const onAborted = () => finish(new ClientAbortedError());
+      const onClose = () => {
+        if (!settled && !stream.readableEnded && !stream.complete) finish(new ClientAbortedError());
+      };
+      const onSignalAbort = () => finish(new ClientAbortedError());
+      const onShutdownAbort = () => finish(new ShutdownAbortError());
+
+      const timeoutMs = opts?.timeoutMs ?? BODY_TIMEOUT_MS;
+      const timer = timeoutMs > 0 ? setTimeout(() => finish(new BodyTimeoutError()), timeoutMs) : undefined;
+
+      stream.on('data', onData);
+      stream.on('end', onEnd);
+      stream.on('error', onError);
+      stream.on('aborted', onAborted);
+      stream.on('close', onClose);
+      opts?.signal?.addEventListener('abort', onSignalAbort, { once: true });
+      opts?.shutdownSignal?.addEventListener('abort', onShutdownAbort, { once: true });
+    });
+  }
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
+    if (opts?.shutdownSignal?.aborted) throw new ShutdownAbortError();
+    if (opts?.signal?.aborted) throw new ClientAbortedError();
     const buf = typeof chunk === 'string'
       ? Buffer.from(chunk)
       : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
     total += buf.length;
-    if (total > 64 * 1024) throw new BodyTooLargeError();
+    if (total > MAX_BODY_BYTES) throw new BodyTooLargeError();
     chunks.push(buf);
   }
   return Buffer.concat(chunks, total).toString('utf8');
 }
 
-export async function parseJsonBody(req: AsyncIterable<string | Uint8Array>): Promise<JsonBodyResult> {
+export async function parseJsonBody(req: AsyncIterable<string | Uint8Array>, opts?: ReadBodyOptions): Promise<JsonBodyResult> {
   let raw: string;
   try {
-    raw = await readBody(req);
+    raw = await readBody(req, opts);
   } catch (e) {
     if (e instanceof BodyTooLargeError) return { ok: false, status: 413, error: e.message };
     throw e;
@@ -158,8 +268,8 @@ export async function parseJsonBody(req: AsyncIterable<string | Uint8Array>): Pr
   return { ok: true, value: parsed as Record<string, unknown> };
 }
 
-async function epayParams(req: http.IncomingMessage, url: URL): Promise<Params> {
-  const src = req.method === 'POST' ? new URLSearchParams(await readBody(req)) : url.searchParams;
+async function epayParams(req: http.IncomingMessage, url: URL, opts?: ReadBodyOptions): Promise<Params> {
+  const src = req.method === 'POST' ? new URLSearchParams(await readBody(req, opts)) : url.searchParams;
   return Object.fromEntries(src.entries());
 }
 
@@ -222,6 +332,75 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
   const funnel = new Funnel(path.join(DATA_DIR, 'funnel.json'));
   const PROOF = proofFromEnv(env);
 
+  const timers: NodeJS.Timeout[] = [];
+  const inFlight = new Set<Promise<unknown>>();
+  const activeSse = new Set<AbortController>();
+  const shutdownCtrl = new AbortController();
+  const forceCloseCtrl = new AbortController();
+  const closingSockets = new WeakSet<Socket>();
+  let closed = false;
+  let closePromise: Promise<void> | undefined;
+  let binding: Promise<void> | undefined;
+  let listenInProgress = false;
+  let loopsStarted = false;
+
+  const bodyOpts = (signal?: AbortSignal): ReadBodyOptions => ({ signal, shutdownSignal: shutdownCtrl.signal });
+
+  function closeSocketOnFinish(res: http.ServerResponse): void {
+    const socket = res.socket;
+    if (socket) closingSockets.add(socket);
+    res.once('finish', () => {
+      if (socket && !socket.destroyed) socket.destroySoon();
+    });
+  }
+
+  function send(res: http.ServerResponse, code: number, body: unknown, type = 'application/json'): void {
+    if (res.writableEnded || res.destroyed) return;
+    const payload = typeof body === 'string' ? body : JSON.stringify(body);
+    const shouldClose = code === 413 || code === 408 || closed;
+    const headers: http.OutgoingHttpHeaders = { 'content-type': type, 'cache-control': 'no-store' };
+    if (code !== 204 && code !== 304) headers['content-length'] = Buffer.byteLength(payload);
+    if (shouldClose) headers.connection = 'close';
+    res.writeHead(code, headers);
+    if (code === 413) {
+      const req = res.req;
+      const socket = res.socket;
+      if (socket) closingSockets.add(socket);
+      res.write(payload);
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        req?.off('end', finish);
+        req?.off('close', finish);
+        res.off('close', finish);
+        shutdownCtrl.signal.removeEventListener('abort', finish);
+        if (!res.writableEnded) {
+          res.end(() => {
+            if (socket && !socket.destroyed) socket.destroySoon();
+          });
+        } else if (socket && !socket.destroyed) {
+          socket.destroySoon();
+        }
+      };
+      const timer = setTimeout(finish, DRAIN_413_MS);
+      timer.unref();
+      if (!req || req.complete || req.destroyed || closed) {
+        finish();
+      } else {
+        req.once('end', finish);
+        req.once('close', finish);
+        res.once('close', finish);
+        shutdownCtrl.signal.addEventListener('abort', finish, { once: true });
+        req.resume();
+      }
+      return;
+    }
+    if (shouldClose) closeSocketOnFinish(res);
+    res.end(payload);
+  }
+
   let submitQueue: Promise<unknown> = Promise.resolve();
   function submitSerial<T>(fn: () => Promise<T>): Promise<T> {
     const run = submitQueue.then(fn, fn);
@@ -266,9 +445,16 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     makeKey: (money, commit) => submitSerial(async () => {
       if (!fits(money, money, undefined, await poolLeft())) return 'trial keys are paused right now: try again later';
       const order = makeKeyOrder(money, { fiat: baseFiat(), btcPrice: 0, now: Date.now(), ttlMs: TTL_MS });
+      const claimsBefore = ledger.data.proof?.claims.length ?? 0;
       commit(order);
       ledger.data.orders.push(order);
-      ledger.save();
+      try {
+        ledger.save();
+      } catch (e) {
+        ledger.data.orders.pop();
+        if (ledger.data.proof) ledger.data.proof.claims.length = claimsBefore;
+        throw e;
+      }
       return order;
     }),
   }) : undefined;
@@ -323,37 +509,53 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     };
   }
 
-  async function submit(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
-    const p = await epayParams(req, url);
+  async function submit(req: http.IncomingMessage, res: http.ServerResponse, url: URL, signal?: AbortSignal): Promise<void> {
+    const p = await epayParams(req, url, bodyOpts(signal));
     const merchant = submitMerchant(MERCHANTS, p);
     if (!merchant) return send(res, 400, 'invalid merchant, signature or callback', 'text/plain');
     if (p.type === 'usdc' && !RAILS.some((r) => relayRails.includes(r.id))) return send(res, 503, 'USDC unavailable', 'text/plain');
     const pre = checkSubmit(ledger.data, p, merchant.pid);
     if (pre.kind === 'reject') return send(res, 400, pre.reason, 'text/plain');
     if (pre.kind === 'existing') {
-      res.writeHead(302, { location: `/pay/${pre.order.id}` });
+      const headers: http.OutgoingHttpHeaders = { location: `/pay/${pre.order.id}` };
+      if (closed) {
+        headers.connection = 'close';
+        closeSocketOnFinish(res);
+      }
+      res.writeHead(302, headers);
       return void res.end();
     }
-    const price = await getBtcPrice(merchant.fiat);
+    const price = await raceAbort(getBtcPrice(merchant.fiat), signal);
     const r = await submitSerial(async (): Promise<Order | string> => {
+      if (signal?.aborted) throw new ClientAbortedError();
       const c = checkSubmit(ledger.data, p, merchant.pid);
       if (c.kind === 'reject') return c.reason;
       if (c.kind === 'existing') return c.order;
       const order = makeOrder(p, { fiat: merchant.fiat, btcPrice: price, now: Date.now(), ttlMs: TTL_MS });
       ledger.data.orders.push(order);
-      ledger.save();
+      try {
+        ledger.save();
+      } catch (e) {
+        ledger.data.orders.pop();
+        throw e;
+      }
       console.log(`🧾 ${order.id} ← ${order.outTradeNo}: ${order.money} ${order.fiat} = ${order.sats} sat`);
       return order;
     });
     if (typeof r === 'string') return send(res, 400, r, 'text/plain');
-    res.writeHead(302, { location: `/pay/${r.id}` });
+    const headers: http.OutgoingHttpHeaders = { location: `/pay/${r.id}` };
+    if (closed) {
+      headers.connection = 'close';
+      closeSocketOnFinish(res);
+    }
+    res.writeHead(302, headers);
     res.end();
   }
 
-  async function buy(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  async function buy(req: http.IncomingMessage, res: http.ServerResponse, signal?: AbortSignal): Promise<void> {
     if (!shop) return send(res, 404, { error: 'key shop not enabled' });
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-    const parsed = await parseJsonBody(req);
+    const parsed = await parseJsonBody(req, bodyOpts(signal));
     if (!parsed.ok) return send(res, parsed.status, { error: parsed.error });
     const { money, key, ref, currency } = parsed.value;
     const selected = currency === undefined ? baseFiat() : String(currency).toLowerCase();
@@ -362,7 +564,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (!legacy && !tiers.includes(String(money))) return send(res, 400, { error: 'amount must be one of ' + tiers.join(', ') });
     const parent = key === undefined ? undefined : findKeyOrder(ledger.data, String(key));
     if (key !== undefined && !parent) return send(res, 404, { error: 'unknown key' });
-    const result = await createShopOrder(String(money), parent, cleanRef(ref), selected);
+    const result = await createShopOrder(String(money), parent, cleanRef(ref), selected, false, undefined, signal);
     switch (result.kind) {
       case 'created':
         return send(res, 200, { id: result.order.id });
@@ -388,28 +590,44 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     return undefined;
   }
 
-  async function createShopOrder(amount: string, parent?: Order, ref = 'direct', currency = baseFiat(), isAuto = false): Promise<ShopOrderResult> {
+  async function createShopOrder(
+    amount: string,
+    parent?: Order,
+    ref = 'direct',
+    currency = baseFiat(),
+    isAuto = false,
+    expectedAuto?: AutoTopup,
+    signal?: AbortSignal,
+  ): Promise<ShopOrderResult> {
+    const autoStale = () =>
+      isAuto && (closed || !parent?.auto || !!parent.auto.pausedAt || (expectedAuto !== undefined && parent.auto !== expectedAuto));
+    if (autoStale()) return { kind: 'unavailable', error: 'auto top-up cancelled' };
     if (!isAuto && parent) {
       const existing = checkManualTopupSlot(parent, currency, amount);
       if (existing) return existing;
     }
     let price: number, rate: number;
     try {
-      [price, rate] = await Promise.all([getBtcPrice(), getAccountRate(currency)]);
+      [price, rate] = await raceAbort(Promise.all([getBtcPrice(), getAccountRate(currency)]), signal);
       if (!(price > 0) || !Number.isFinite(price) || !(rate > 0) || !Number.isFinite(rate)) {
         throw new Error('Invalid quote');
       }
-    } catch {
+    } catch (e) {
+      if (e instanceof ClientAbortedError) throw e;
       return { kind: 'unavailable', error: 'Quote unavailable. Please try again.' };
     }
     return submitSerial(async (): Promise<ShopOrderResult> => {
+      if (signal?.aborted) throw new ClientAbortedError();
+      if (autoStale()) return { kind: 'unavailable', error: 'auto top-up cancelled' };
       if (!isAuto && parent) {
         const existing = checkManualTopupSlot(parent, currency, amount);
         if (existing) return existing;
       }
       const principal = accountPrincipal(amount, rate);
       const bonus = !isAuto && tiers.includes(amount) ? bonuses[amount] : legacyBonus[amount];
-      const left = await poolLeft();
+      const left = await raceAbort(poolLeft(), signal);
+      if (signal?.aborted) throw new ClientAbortedError();
+      if (autoStale()) return { kind: 'unavailable', error: 'auto top-up cancelled' };
       if (!fits(amount, principal, bonus, left)) {
         return { kind: 'unavailable', error: 'This amount is currently unavailable. Try a smaller amount or retry later.' };
       }
@@ -422,24 +640,30 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       }
       order.ref = ref;
       ledger.data.orders.push(order);
-      ledger.save();
+      try {
+        ledger.save();
+      } catch (e) {
+        ledger.data.orders.pop();
+        throw e;
+      }
       return { kind: 'created', order };
     });
   }
 
-  async function keyInfo(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  async function keyInfo(req: http.IncomingMessage, res: http.ServerResponse, signal?: AbortSignal): Promise<void> {
     if (!shop) return send(res, 404, { error: 'key shop not enabled' });
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-    const parsed = await parseJsonBody(req);
+    const parsed = await parseJsonBody(req, bodyOpts(signal));
     if (!parsed.ok) return send(res, parsed.status, { error: parsed.error });
     const b = parsed.value;
     const k = b.key === undefined ? undefined : findKeyOrder(ledger.data, String(b.key));
     if (!k?.apiKey) return send(res, 404, { error: 'unknown key' });
     try {
-      const bal = await shop.balance(k.apiKey.tokenId);
+      const bal = await raceAbort(shop.balance(k.apiKey.tokenId), signal);
       if (!bal) return send(res, 410, { error: 'this key no longer exists' });
       return send(res, 200, { ...bal, fiat: baseFiat(), baseUrl: k.apiKey.baseUrl });
     } catch (e) {
+      if (e instanceof ClientAbortedError) throw e;
       return send(res, 502, { error: (e as Error).message });
     }
   }
@@ -454,10 +678,10 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     });
   }
 
-  async function freeChat(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  async function freeChat(req: http.IncomingMessage, res: http.ServerResponse, signal?: AbortSignal): Promise<void> {
     if (!freeDesk || !visitors || !shop) return send(res, 404, { kind: 'off', error: 'free chat is off' });
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-    const parsed = await parseJsonBody(req);
+    const parsed = await parseJsonBody(req, bodyOpts(signal));
     if (!parsed.ok) return send(res, parsed.status, { kind: 'input', error: parsed.error });
     const b = parsed.value;
     const cfg = freeDesk.cfg;
@@ -485,10 +709,14 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       console.log(`🆓 free chat: ${(e as Error).message}`);
       return send(res, 503, { kind: 'down', error: 'Free chat is unavailable right now. Try again in a minute.' });
     }
+    if (closed) {
+      visitors.refund(ip, now);
+      return send(res, 503, { kind: 'down', error: 'Server shutting down. Please retry.' });
+    }
     const ctrl = new AbortController();
-    if (closed) ctrl.abort();
     activeSse.add(ctrl);
-    res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
+    const onResClose = () => { if (!res.writableEnded) ctrl.abort(); };
+    res.on('close', onResClose);
     try {
       let r: Response;
       try {
@@ -501,11 +729,8 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       } catch {
         visitors.refund(ip, now);
         if (ctrl.signal.aborted) {
-          const socket = res.socket;
-          if (!res.headersSent && closed) res.setHeader('connection', 'close');
-          res.end(() => {
-            if (closed && socket && !socket.destroyed) socket.destroySoon();
-          });
+          if (closed) send(res, 503, { kind: 'down', error: 'Server shutting down. Please retry.' });
+          else if (!res.destroyed) res.destroy();
           return;
         }
         return send(res, 502, { kind: 'upstream', error: "Couldn't reach the model. Retry in a moment." });
@@ -526,7 +751,10 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         'cache-control': 'no-cache',
         'x-free-left': String(visitors.left(ip, now)),
       };
-      if (closed) sseHeaders.connection = 'close';
+      if (closed) {
+        sseHeaders.connection = 'close';
+        closeSocketOnFinish(res);
+      }
       res.writeHead(200, sseHeaders);
       try {
         for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
@@ -536,22 +764,45 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         if (closed && socket && !socket.destroyed) socket.destroySoon();
       });
     } finally {
+      res.off('close', onResClose);
       activeSse.delete(ctrl);
     }
   }
 
-  async function autotopup(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  async function autotopup(req: http.IncomingMessage, res: http.ServerResponse, signal?: AbortSignal): Promise<void> {
     if (!shop) return send(res, 404, { error: 'key shop not enabled' });
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-    const parsed = await parseJsonBody(req);
+    const parsed = await parseJsonBody(req, bodyOpts(signal));
     if (!parsed.ok) return send(res, parsed.status, { error: parsed.error });
     const b = parsed.value;
     const k = b.key === undefined ? undefined : findKeyOrder(ledger.data, String(b.key));
     if (!k) return send(res, 404, { error: 'unknown key' });
     const view = () => send(res, 200, { auto: publicAuto(ledger.data, k, Date.now()) ?? null });
+    const commitAuto = (next: AutoTopup | undefined, declineReason: string, now: number): void => {
+      const prevAuto = k.auto;
+      const open = openAutoOrder(ledger.data, k, now);
+      const unsent = open?.state === 'PENDING' && open.topup?.auto && open.topup.auto.sentAt === undefined ? open.topup.auto : undefined;
+      const prevUnsent = unsent ? { outcome: unsent.outcome, error: unsent.error } : undefined;
+      if (next) k.auto = next;
+      else delete k.auto;
+      if (unsent) {
+        unsent.outcome = 'declined';
+        unsent.error = declineReason;
+      }
+      try {
+        ledger.save();
+      } catch (e) {
+        if (prevAuto !== undefined) k.auto = prevAuto;
+        else delete k.auto;
+        if (unsent && prevUnsent) {
+          unsent.outcome = prevUnsent.outcome;
+          unsent.error = prevUnsent.error;
+        }
+        throw e;
+      }
+    };
     if (b.off) {
-      delete k.auto;
-      ledger.save();
+      commitAuto(undefined, 'auto top-up turned off', Date.now());
       console.log(`🔁 ${k.id.slice(0, 10)}…: auto top-up off`);
       return view();
     }
@@ -568,22 +819,23 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       return send(res, 400, { error: (e as Error).message });
     }
     if (b.nwc !== undefined) {
-      const info = await walletInfo(c).catch(() => undefined);
+      const info = await raceAbort(walletInfo(c).catch(() => undefined), signal);
       if (info && !info.methods.includes('pay_invoice')) return send(res, 400, { error: "this connection can't pay invoices: give it the pay_invoice permission" });
       if (!info) note = "couldn't read the wallet's info on its relay; we'll still try when the key runs low";
     }
-    k.auto = { nwc: uri, wallet: c.wallet, relay: new URL(c.relays[0]).host, ...settings, since: Date.now(), failures: 0, lastError: note };
-    ledger.save();
-    console.log(`🔁 ${k.id.slice(0, 10)}…: auto top-up on (${settings.money} below ${settings.below}, ≤${settings.perDay}/day, relay ${k.auto.relay})`);
-    track(auto.tick(), 'auto.tick');
+    const now = Date.now();
+    const nextAuto: AutoTopup = { nwc: uri, wallet: c.wallet, relay: new URL(c.relays[0]).host, ...settings, since: now, failures: 0, lastError: note };
+    commitAuto(nextAuto, 'auto top-up settings changed', now);
+    console.log(`🔁 ${k.id.slice(0, 10)}…: auto top-up on (${settings.money} below ${settings.below}, ≤${settings.perDay}/day, relay ${nextAuto.relay})`);
+    if (!closed) track(auto.tick(), 'auto.tick');
     return view();
   }
 
-  async function proof(req: http.IncomingMessage, res: http.ServerResponse, p: string): Promise<void> {
+  async function proof(req: http.IncomingMessage, res: http.ServerResponse, p: string, signal?: AbortSignal): Promise<void> {
     if (!desk) return send(res, p === '/api/proof' ? 200 : 404, p === '/api/proof' ? { enabled: false } : { error: 'trial keys are off' });
     if (p === '/api/proof') return send(res, 200, desk.info());
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-    const parsed = await parseJsonBody(req);
+    const parsed = await parseJsonBody(req, bodyOpts(signal));
     if (!parsed.ok) return send(res, parsed.status, { error: parsed.error });
     const b = parsed.value;
     try {
@@ -600,15 +852,16 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     return send(res, 404, { error: 'not found' });
   }
 
-  async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  async function handle(req: http.IncomingMessage, res: http.ServerResponse, signal?: AbortSignal): Promise<void> {
+    if (closed) return send(res, 503, { error: 'Server shutting down. Please retry.' });
     const url = new URL(req.url ?? '/', 'http://x');
     const p = url.pathname;
-    if (p === '/submit.php') return submit(req, res, url);
-    if (p === '/api/buy') return buy(req, res);
-    if (p === '/api/autotopup') return autotopup(req, res);
-    if (p === '/api/key') return keyInfo(req, res);
+    if (p === '/submit.php') return submit(req, res, url, signal);
+    if (p === '/api/buy') return buy(req, res, signal);
+    if (p === '/api/autotopup') return autotopup(req, res, signal);
+    if (p === '/api/key') return keyInfo(req, res, signal);
     if (p === '/api/free') return freeInfo(req, res);
-    if (p === '/api/free/chat') return freeChat(req, res);
+    if (p === '/api/free/chat') return freeChat(req, res, signal);
     if (p === '/healthz') {
       const now = Date.now();
       const orders = ledger.data.orders;
@@ -626,11 +879,14 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       });
     }
 
-    if (p === '/api/proof' || p.startsWith('/api/proof/')) return proof(req, res, p);
+    if (p === '/api/proof' || p.startsWith('/api/proof/')) return proof(req, res, p, signal);
     if (p === '/api/shop') {
       const selected = url.searchParams.get('currency')?.toLowerCase() ?? baseFiat();
       if (selected !== baseFiat() && !currencies.includes(selected)) return send(res, 400, { error: 'unsupported currency' });
-      const [price, left, rate] = await Promise.all([within(1500, getBtcPrice()), within(1500, poolLeft()), within(12000, getAccountRate(selected))]);
+      const [price, left, rate] = await raceAbort(
+        Promise.all([within(1500, getBtcPrice()), within(1500, poolLeft()), within(12000, getAccountRate(selected))]),
+        signal,
+      );
       if (!rate) return send(res, 503, { error: 'Currency quote unavailable. Retry or choose another currency.' });
       const amounts = tiers.filter((a) => fits(a, accountPrincipal(a, rate), bonuses[a], left));
       const sats = price ? Object.fromEntries(amounts.map((a) => [a, satsFor(accountPrincipal(a, rate), price)])) : undefined;
@@ -643,8 +899,9 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (p === '/api/models') {
       if (!shop) return send(res, 404, { error: 'key shop not enabled' });
       try {
-        return send(res, 200, await shop.models());
+        return send(res, 200, await raceAbort(shop.models(), signal));
       } catch (e) {
+        if (e instanceof ClientAbortedError) throw e;
         return send(res, 502, { error: (e as Error).message });
       }
     }
@@ -652,15 +909,16 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (p === '/api/compare') {
       if (!shop) return send(res, 404, { error: 'key shop not enabled' });
       try {
-        const [models, rate] = await Promise.all([shop.models(), getUsdPerFiat(baseFiat())]);
+        const [models, rate] = await raceAbort(Promise.all([shop.models(), getUsdPerFiat(baseFiat())]), signal);
         return send(res, 200, compare(models, rate));
       } catch (e) {
+        if (e instanceof ClientAbortedError) throw e;
         return send(res, 502, { error: (e as Error).message });
       }
     }
     if (p === '/api/hit') {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-      const parsed = await parseJsonBody(req);
+      const parsed = await parseJsonBody(req, bodyOpts(signal));
       if (!parsed.ok) return send(res, parsed.status, { error: parsed.error });
       const b = parsed.value;
       const ref = (b.page === 'claim' ? 'proof-' : '') + cleanRef(b.ref);
@@ -671,8 +929,9 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (p === '/api/network') {
       if (!network) return send(res, 404, { error: 'network view not enabled' });
       try {
-        return send(res, 200, await network.view());
+        return send(res, 200, await raceAbort(network.view(), signal));
       } catch (e) {
+        if (e instanceof ClientAbortedError) throw e;
         return send(res, 502, { error: (e as Error).message });
       }
     }
@@ -703,8 +962,9 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       if (m[2] === '/usage') {
         if (!shop || !o.apiKey) return send(res, 404, { error: 'no key yet' });
         try {
-          return send(res, 200, { ...(await shop.usage(o)), fiat: baseFiat() });
+          return send(res, 200, { ...(await raceAbort(shop.usage(o), signal)), fiat: baseFiat() });
         } catch (e) {
+          if (e instanceof ClientAbortedError) throw e;
           return send(res, 502, { error: (e as Error).message });
         }
       }
@@ -727,23 +987,36 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         }
       }
       if (m[2] === '/stable') {
-        const parsed = await parseJsonBody(req);
+        const parsed = await parseJsonBody(req, bodyOpts(signal));
         if (!parsed.ok) return send(res, parsed.status, { error: parsed.error });
         const { rail } = parsed.value;
         const r = RAILS.find((x) => x.id === rail && (!relayCheckout(o) || relayRails.includes(x.id)));
         if (!r) return send(res, 400, { error: 'unknown network' });
+        let q;
+        let fresh = false;
+        let hadStable = false;
+        let quotesBefore = 0;
         try {
-          const fresh = !o.stable?.quotes.some((q) => q.rail === r.id);
-          const rate = o.stable?.usdPerFiat ?? (await getUsdPerFiat(o.fiat));
-          const q = quoteStable(ledger.data, o, r, rate, Date.now(), STABLE_LATE_MS);
-          if (fresh) {
-            ledger.save();
-            console.log(`💵 ${o.kind ? o.id.slice(0, 10) + '…' : o.id}: ${q.amount} ${r.token} on ${r.netName} (${o.money} ${o.fiat} × ${o.stable!.usdPerFiat})`);
-          }
-          return send(res, 200, publicOrder(o));
+          const rate = o.stable?.usdPerFiat ?? (await raceAbort(getUsdPerFiat(o.fiat), signal));
+          fresh = !o.stable?.quotes.some((x) => x.rail === r.id);
+          hadStable = o.stable !== undefined;
+          quotesBefore = o.stable?.quotes.length ?? 0;
+          q = quoteStable(ledger.data, o, r, rate, Date.now(), STABLE_LATE_MS);
         } catch (e) {
+          if (e instanceof ClientAbortedError) throw e;
           return send(res, 400, { error: (e as Error).message });
         }
+        if (fresh) {
+          try {
+            ledger.save();
+          } catch (e) {
+            if (!hadStable) delete o.stable;
+            else if (o.stable) o.stable.quotes.length = quotesBefore;
+            throw e;
+          }
+          console.log(`💵 ${o.kind ? o.id.slice(0, 10) + '…' : o.id}: ${q.amount} ${r.token} on ${r.netName} (${o.money} ${o.fiat} × ${o.stable!.usdPerFiat})`);
+        }
+        return send(res, 200, publicOrder(o));
       }
       if (m[2] === '/invoice') {
         try {
@@ -754,7 +1027,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         }
       }
       if (relayCheckout(o)) return send(res, 400, { error: 'Cashu unavailable for this order' });
-      const parsed = await parseJsonBody(req);
+      const parsed = await parseJsonBody(req, bodyOpts(signal));
       if (!parsed.ok) return send(res, parsed.status, { error: parsed.error });
       try {
         const paid = await gw.payWithToken(o.id, String(parsed.value.token ?? ''));
@@ -784,7 +1057,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         apiKey: apiKey && { ...apiKey, key: apiKey.key.slice(0, 7) + '…' },
         auto: orderAuto && { ...orderAuto, nwc: undefined },
       }));
-      const pool = shop ? await within(5000, shop.pool()) : undefined;
+      const pool = shop ? await raceAbort(within(5000, shop.pool()), signal) : undefined;
       const pending = pendingMoney(ledger.data, Date.now());
       return send(res, 200, {
         balance: gw.balance(), nextCounter: ledger.data.nextCounter, mint: gw.mintUrl, mintReady: gw.mintReady, mintError: gw.mintError ?? null, tokenOverHttp: TOKEN_OVER_HTTP, orders,
@@ -818,8 +1091,37 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       '.html': 'text/html' + u, '.js': 'text/javascript' + u, '.css': 'text/css' + u,
       '.svg': 'image/svg+xml' + u, '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4',
     };
-    res.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
-    fs.createReadStream(file).pipe(res);
+    const staticHeaders: http.OutgoingHttpHeaders = {
+      'content-type': types[path.extname(file)] ?? 'application/octet-stream',
+      'cache-control': 'no-cache',
+    };
+    if (closed) {
+      staticHeaders.connection = 'close';
+      closeSocketOnFinish(res);
+    }
+    res.writeHead(200, staticHeaders);
+    await new Promise<void>((resolveStream) => {
+      const stream = fs.createReadStream(file);
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolveStream();
+      };
+      stream.once('error', () => {
+        if (!res.writableEnded) res.end();
+        finish();
+      });
+      res.once('finish', () => {
+        if (closed && res.socket && !res.socket.destroyed) res.socket.destroySoon();
+        finish();
+      });
+      res.once('close', () => {
+        stream.destroy();
+        finish();
+      });
+      stream.pipe(res);
+    });
   }
 
   async function notifyOnce(o: Order): Promise<void> {
@@ -903,8 +1205,8 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     data: () => ledger.data,
     save: () => ledger.save(),
     remaining: (tokenId) => shop!.remaining(tokenId),
-    newTopup: async (key, money) => {
-      const r = await createShopOrder(money, key, 'auto', baseFiat(), true);
+    newTopup: async (key, money, expectedAuto) => {
+      const r = await createShopOrder(money, key, 'auto', baseFiat(), true, expectedAuto);
       if (r.kind === 'created' || r.kind === 'reused') return r.order;
       return r.kind === 'unavailable' ? r.error : 'Too many open top-ups.';
     },
@@ -913,6 +1215,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     pay: (c, invoice) => payInvoice(c, invoice),
     now: () => Date.now(),
     log: (line) => console.log(line),
+    isClosed: () => closed,
   });
 
   const stable = RAILS.length
@@ -926,15 +1229,6 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
   const autoTopupMs = options.intervals?.autoTopupMs ?? AUTO_EVERY_MS;
   const funnelFlushMs = options.intervals?.funnelFlushMs ?? 60_000;
   const poolCheckMs = options.intervals?.poolCheckMs ?? 10 * 60_000;
-
-  const timers: NodeJS.Timeout[] = [];
-  const inFlight = new Set<Promise<unknown>>();
-  const activeSse = new Set<AbortController>();
-  let closed = false;
-  let closePromise: Promise<void> | undefined;
-  let binding: Promise<void> | undefined;
-  let listenInProgress = false;
-  let loopsStarted = false;
 
   function track(p: Promise<unknown>, label?: string): void {
     const done = p.then(
@@ -1003,18 +1297,48 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
   }
 
   const server = http.createServer((req, res) => {
-    handle(req, res).catch((e) => {
-      if (e instanceof BodyTooLargeError) {
-        if (!res.headersSent) send(res, 413, { error: e.message });
-        else {
-          req.resume();
-          if (res.socket && !res.socket.destroyed) res.socket.destroySoon();
+    if (req.socket && closingSockets.has(req.socket)) {
+      req.socket.destroy();
+      return;
+    }
+    const reqCtrl = new AbortController();
+    const onAbort = () => {
+      if (!res.writableEnded) reqCtrl.abort();
+    };
+    const onForceClose = () => reqCtrl.abort();
+    res.once('close', onAbort);
+    forceCloseCtrl.signal.addEventListener('abort', onForceClose, { once: true });
+    if (forceCloseCtrl.signal.aborted) reqCtrl.abort();
+
+    const p = handle(req, res, reqCtrl.signal)
+      .catch((e) => {
+        if (e instanceof BodyTooLargeError) {
+          if (!res.headersSent) send(res, 413, { error: e.message });
+          else {
+            req.resume();
+            if (res.socket && !res.socket.destroyed) res.socket.destroySoon();
+          }
+          return;
         }
-        return;
-      }
-      console.error(e);
-      if (!res.headersSent) send(res, 500, { error: (e as Error).message });
-    });
+        if (e instanceof BodyTimeoutError) {
+          if (!res.headersSent) send(res, 408, { error: e.message });
+          else if (res.socket && !res.socket.destroyed) res.socket.destroySoon();
+          return;
+        }
+        if (e instanceof ShutdownAbortError) {
+          if (!res.headersSent && !res.destroyed) send(res, 503, { error: 'Server shutting down. Please retry.' });
+          else if (res.socket && !res.socket.destroyed) res.socket.destroySoon();
+          return;
+        }
+        if (isClientAbortError(e, req, res)) return;
+        console.error(e);
+        if (!res.headersSent && !res.destroyed) send(res, 500, { error: (e as Error).message });
+      })
+      .finally(() => {
+        res.off('close', onAbort);
+        forceCloseCtrl.signal.removeEventListener('abort', onForceClose);
+      });
+    track(p, 'http');
   });
 
   async function listen(port = PORT, host?: string): Promise<{ port: number; url: string }> {
@@ -1074,6 +1398,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
   function close(): Promise<void> {
     if (closePromise) return closePromise;
     closed = true;
+    shutdownCtrl.abort();
     closePromise = (async () => {
       for (const t of timers) clearInterval(t);
       timers.length = 0;
@@ -1082,7 +1407,18 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       if (binding) await binding.catch(() => {});
       if (server.listening) {
         server.closeIdleConnections();
-        await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+        const graceTimer = setTimeout(() => {
+          forceCloseCtrl.abort();
+          server.closeAllConnections();
+        }, CLOSE_GRACE_MS);
+        graceTimer.unref();
+        try {
+          await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+        } finally {
+          clearTimeout(graceTimer);
+        }
+      } else {
+        forceCloseCtrl.abort();
       }
       while (inFlight.size > 0) {
         await Promise.allSettled([...inFlight]);

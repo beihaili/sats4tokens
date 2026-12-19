@@ -162,18 +162,22 @@ export class KeyShop {
       save(); // write-ahead: from here on a retry knows what the total was before this top-up
     }
     const missing = decideTopup(total(t), tp.base, tp.add);
-    if (missing > 0) await this.api('PUT', '/api/token/', { ...t, remain_quota: Number(t.remain_quota) + missing });
+    if (missing > 0) {
+      await this.api('PUT', '/api/token/', { ...t, remain_quota: Number(t.remain_quota) + missing });
+      this.invalidatePool();
+    }
     t = await this.token(tp.tokenId);
     if (!t) return undefined;
     if (t.status === 4 && t.remain_quota > 0) {
       await this.api('PUT', '/api/token/?status_only=true', { id: tp.tokenId, status: 1 });
+      this.invalidatePool();
       t = await this.token(tp.tokenId);
       if (!t) return undefined;
     }
     // a refund of an in-flight call can land between GET and PUT and undo part of it: then retry adds the rest
     if (total(t) < tp.base + tp.add) throw new Error(`top-up not complete yet (${tp.base + tp.add - total(t)} quota missing)`);
     if (t.status === 4) throw new Error('key still marked exhausted');
-    this.poolCache = undefined;
+    this.invalidatePool();
     return { remaining: (Number(t.remain_quota) / quotaPerUnit) * price };
   }
 
@@ -183,24 +187,35 @@ export class KeyShop {
    * when a key is sold or topped up. Selling past it would leave sold keys failing once the user's quota is gone.
    */
   async pool(): Promise<Pool> {
-    if (this.poolCache && Date.now() - this.poolCache.at < 30_000) return this.poolCache.pool;
-    const { quotaPerUnit, price } = await this.status();
-    const self = await this.api('GET', '/api/user/self');
-    let owed = 0;
-    for (let p = 1, seen = 0; ; p++) {
-      const d = await this.api('GET', `/api/token/?p=${p}&page_size=100`);
-      const items: any[] = Array.isArray(d) ? d : (d?.items ?? []);
-      // status 1 enabled, 4 exhausted (≈0 left; a top-up turns it back on); 2 disabled and 3 expired can't spend
-      for (const t of items) if (!t.unlimited_quota && (t.status === 1 || t.status === 4)) owed += Math.max(0, Number(t.remain_quota));
-      seen += items.length;
-      if (items.length === 0 || seen >= Number(d?.total ?? 0) || p >= 100) break;
+    for (let attempt = 0; ; attempt++) {
+      if (this.poolCache && Date.now() - this.poolCache.at < 30_000) return this.poolCache.pool;
+      const epoch = this.poolEpoch;
+      const { quotaPerUnit, price } = await this.status();
+      const self = await this.api('GET', '/api/user/self');
+      let owed = 0;
+      for (let p = 1, seen = 0; ; p++) {
+        const d = await this.api('GET', `/api/token/?p=${p}&page_size=100`);
+        const items: any[] = Array.isArray(d) ? d : (d?.items ?? []);
+        // status 1 enabled, 4 exhausted (≈0 left; a top-up turns it back on); 2 disabled and 3 expired can't spend
+        for (const t of items) if (!t.unlimited_quota && (t.status === 1 || t.status === 4)) owed += Math.max(0, Number(t.remain_quota));
+        seen += items.length;
+        if (items.length === 0 || seen >= Number(d?.total ?? 0) || p >= 100) break;
+      }
+      const money = (q: number) => (q / quotaPerUnit) * price;
+      const pool = { quota: money(Number(self.quota)), owed: money(owed), available: money(Number(self.quota) - owed) };
+      if (this.poolEpoch === epoch) {
+        this.poolCache = { at: Date.now(), pool };
+        return pool;
+      }
+      if (attempt >= 4) return pool;
     }
-    const money = (q: number) => (q / quotaPerUnit) * price;
-    const pool = { quota: money(Number(self.quota)), owed: money(owed), available: money(Number(self.quota) - owed) };
-    this.poolCache = { at: Date.now(), pool };
-    return pool;
   }
   poolCache?: { at: number; pool: Pool };
+  private poolEpoch = 0;
+  private invalidatePool(): void {
+    this.poolEpoch++;
+    this.poolCache = undefined;
+  }
 
   /**
    * Models a sold key can call, with prices in FIAT per 1M tokens (per call for image models). new-api's
@@ -277,8 +292,11 @@ export class KeyShop {
       ...t, remain_quota: Math.round((budget / price) * quotaPerUnit), unlimited_quota: false,
       model_limits_enabled: true, model_limits: models.join(','),
     });
-    if (t.status === 4) await this.api('PUT', '/api/token/?status_only=true', { id, status: 1 });
-    this.poolCache = undefined;
+    this.invalidatePool();
+    if (t.status === 4) {
+      await this.api('PUT', '/api/token/?status_only=true', { id, status: 1 });
+      this.invalidatePool();
+    }
     const after = await this.token(id);
     return { status: Number(after?.status ?? 0) };
   }
@@ -343,10 +361,11 @@ export class KeyShop {
         unlimited_quota: false,
         expired_time: -1,
       });
+      this.invalidatePool();
       id = await this.findToken(name);
       if (id === undefined) throw new Error('new-api: token created but not found');
     }
-    this.poolCache = undefined;
+    this.invalidatePool();
     const { key } = await this.api('POST', `/api/token/${id}/key`);
     const base = this.baseUrlEnv || (serverAddress ? serverAddress.replace(/\/$/, '') + '/v1' : this.url + '/v1');
     return { key: 'sk-' + String(key).replace(/^sk-/, ''), baseUrl: base, tokenId: id };

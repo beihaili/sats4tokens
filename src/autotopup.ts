@@ -137,12 +137,26 @@ export interface AutoDeps {
   data: () => LedgerData;
   save: () => void;
   remaining: (tokenId: number) => Promise<number | undefined>; // key balance in FIAT, undefined = token deleted
-  newTopup: (key: Order, money: string) => Promise<Order | string>; // a saved top-up order, or why not (pool)
+  newTopup: (key: Order, money: string, expectedAuto?: AutoTopup) => Promise<Order | string>; // a saved top-up order, or why not (pool)
   invoice: (orderId: string) => Promise<string>; // the order's bolt11 (created once)
   checkSoon: (orderId: string) => void; // the wallet says it paid: check the quote next
   pay: (c: NwcConnection, invoice: string) => Promise<{ preimage: string }>;
   now: () => number;
   log: (line: string) => void;
+  isClosed?: () => boolean;
+}
+
+type AutoSnapshot = {
+  ref: AutoTopup;
+  since: number;
+  nwc: string;
+  money: string;
+  below: number;
+  perDay: number;
+};
+
+function snapshotAuto(a: AutoTopup): AutoSnapshot {
+  return { ref: a, since: a.since, nwc: a.nwc, money: a.money, below: a.below, perDay: a.perDay };
 }
 
 export class AutoTopups {
@@ -154,12 +168,39 @@ export class AutoTopups {
     this.d = d;
   }
 
+  private closed(): boolean {
+    return !!this.d.isClosed?.();
+  }
+
+  private sameActiveAuto(key: Order, snap: AutoSnapshot): boolean {
+    const cur = key.auto;
+    return (
+      cur === snap.ref &&
+      !cur.pausedAt &&
+      cur.since === snap.since &&
+      cur.nwc === snap.nwc &&
+      cur.money === snap.money &&
+      cur.below === snap.below &&
+      cur.perDay === snap.perDay
+    );
+  }
+
+  private declineUnsent(o: Order, reason: string): void {
+    const s = (o.topup!.auto ??= {});
+    if (s.sentAt === undefined && !s.outcome) {
+      s.outcome = 'declined';
+      s.error = reason;
+    }
+    this.d.save();
+  }
+
   /** One pass over the keys with auto top-up on. Skips if the previous pass is still running. */
   async tick(): Promise<void> {
-    if (this.running) return;
+    if (this.running || this.closed()) return;
     this.running = true;
     try {
       for (const key of this.d.data().orders.filter((o) => o.kind === 'key' && o.auto && o.apiKey)) {
+        if (this.closed()) return;
         try {
           await this.step(key);
         } catch (e) {
@@ -172,12 +213,26 @@ export class AutoTopups {
   }
 
   private async step(key: Order): Promise<void> {
-    const a = key.auto!;
+    if (this.closed()) return;
+    const a = key.auto;
+    if (!a) return;
+    const snap = snapshotAuto(a);
     const now = this.d.now();
     const open = openAutoOrder(this.d.data(), key, now);
     if (open) {
       const s = open.topup!.auto!;
-      if (s.sentAt === undefined && open.state === 'PENDING') return this.send(key, open); // crashed before sending
+      if (s.sentAt === undefined && open.state === 'PENDING') {
+        if (a.pausedAt) return;
+        const compatible =
+          open.createdAt >= a.since &&
+          open.money === a.money &&
+          autoSpent24h(this.d.data(), key, now) <= a.perDay;
+        if (!compatible) {
+          this.declineUnsent(open, 'auto top-up settings changed');
+          return;
+        }
+        return this.send(key, open, snap); // crashed before sending
+      }
       if (s.sentAt !== undefined && !s.outcome && !this.sending.has(open.id)) {
         s.outcome = 'unknown'; // crashed while the wallet was asked: it may have paid, so never ask again
         this.d.save();
@@ -186,41 +241,57 @@ export class AutoTopups {
     }
     if (a.pausedAt) return;
     const balance = await this.d.remaining(key.apiKey!.tokenId);
+    if (this.closed() || !this.sameActiveAuto(key, snap)) return;
+    const afterRemaining = this.d.now();
     if (balance === undefined) {
-      a.pausedAt = now;
+      a.pausedAt = afterRemaining;
       a.lastError = 'the key no longer exists';
       this.d.save();
       return;
     }
-    const dec = decideAuto(this.d.data(), key, balance, now);
+    const dec = decideAuto(this.d.data(), key, balance, afterRemaining);
     if (dec.do === 'wait') return;
-    const o = await this.d.newTopup(key, a.money);
+    const o = await this.d.newTopup(key, snap.money, a);
     if (typeof o === 'string') {
-      if (a.lastError !== o) {
+      if (!this.closed() && this.sameActiveAuto(key, snap) && a.lastError !== o) {
         a.lastError = o; // e.g. the pool is sold out: not the wallet's fault, no failure counted
         this.d.save();
       }
       return;
     }
     o.topup!.auto ??= {};
+    if (!this.sameActiveAuto(key, snap)) {
+      this.declineUnsent(o, 'auto top-up settings changed');
+      return;
+    }
     this.d.save();
-    this.d.log(`🔁 ${key.id.slice(0, 10)}…: balance ${balance.toFixed(2)} < ${a.below} → auto top-up ${o.id.slice(0, 10)}… (${o.money})`);
-    return this.send(key, o);
+    if (this.closed()) return;
+    this.d.log(`🔁 ${key.id.slice(0, 10)}…: balance ${balance.toFixed(2)} < ${snap.below} → auto top-up ${o.id.slice(0, 10)}… (${o.money})`);
+    return this.send(key, o, snap);
   }
 
-  private async send(key: Order, o: Order): Promise<void> {
-    const a = key.auto!;
-    const s = o.topup!.auto!;
+  private async send(key: Order, o: Order, snap: AutoSnapshot): Promise<void> {
+    const s = (o.topup!.auto ??= {});
+    if (this.closed()) return;
+    if (!this.sameActiveAuto(key, snap)) {
+      this.declineUnsent(o, 'auto top-up settings changed');
+      return;
+    }
     let conn: NwcConnection;
     let invoice: string;
     try {
-      conn = checkNwc(a.nwc);
+      conn = checkNwc(snap.nwc);
       invoice = await this.d.invoice(o.id);
     } catch (e) {
       s.outcome = 'declined'; // nothing was sent
       s.error = (e as Error).message;
-      recordFailure(a, s.error, this.d.now());
+      if (this.sameActiveAuto(key, snap)) recordFailure(snap.ref, s.error, this.d.now());
       this.d.save();
+      return;
+    }
+    if (this.closed()) return;
+    if (!this.sameActiveAuto(key, snap)) {
+      this.declineUnsent(o, 'auto top-up settings changed');
       return;
     }
     s.sentAt = this.d.now();
@@ -229,16 +300,18 @@ export class AutoTopups {
     try {
       await this.d.pay(conn, invoice);
       s.outcome = 'paid';
-      a.failures = 0;
-      a.lastError = undefined;
-      a.nextTryAt = undefined;
+      if (key.auto === snap.ref) {
+        snap.ref.failures = 0;
+        snap.ref.lastError = undefined;
+        snap.ref.nextTryAt = undefined;
+      }
       this.d.checkSoon(o.id);
       this.d.log(`🔁 ${o.id.slice(0, 10)}…: wallet paid the auto top-up`);
     } catch (e) {
       const code = e instanceof NwcError ? e.code : 'OTHER';
       s.outcome = NOT_PAID.has(code) ? 'declined' : 'unknown';
       s.error = (e as Error).message;
-      recordFailure(a, s.error, this.d.now());
+      if (key.auto === snap.ref) recordFailure(snap.ref, s.error, this.d.now());
       this.d.log(`🔁 ${o.id.slice(0, 10)}…: wallet ${s.outcome === 'declined' ? 'did not pay' : 'gave no clear answer'}: ${s.error}`);
     } finally {
       this.sending.delete(o.id);
