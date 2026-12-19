@@ -3,12 +3,11 @@
 //   FIAT=cny      currency of new-api's "money" field (must match new-api's Price currency; the demo uses eur)
 // Otherwise free public spot prices (no API key), cached for 60s. Sources are tried in order so one
 // rate-limited or down feed can't block checkout; if all fail, a price up to 10 min old is reused.
-const FIAT = (process.env.FIAT ?? 'cny').toLowerCase();
 const FRESH_MS = 60_000;
 const STALE_MS = 10 * 60_000;
 const prices = new Map<string, { at: number; price: number }>();
 
-export const fiat = (): string => FIAT;
+export const fiat = (env: NodeJS.ProcessEnv = process.env): string => (env.FIAT ?? 'cny').toLowerCase();
 
 async function getJson(url: string): Promise<any> {
   const r = await fetch(url, { signal: AbortSignal.timeout(5000) });
@@ -23,10 +22,11 @@ const SOURCES: Array<[name: string, get: (f: string) => Promise<unknown>]> = [
   ['mempool.space', async (f) => (await getJson('https://mempool.space/api/v1/prices'))[f.toUpperCase()]], // no CNY
 ];
 
-export async function btcPrice(currency = FIAT): Promise<number> {
-  currency = currency.toLowerCase();
+export async function btcPrice(currency?: string, env: NodeJS.ProcessEnv = process.env): Promise<number> {
+  const base = fiat(env);
+  currency = (currency ?? base).toLowerCase();
   if (!['eur', 'usd', 'cny', 'gbp', 'chf'].includes(currency)) throw new Error('Unsupported BTC quote currency');
-  const fixed = process.env['BTC_PRICE_' + currency.toUpperCase()] || (currency === FIAT ? process.env.BTC_PRICE : undefined);
+  const fixed = env['BTC_PRICE_' + currency.toUpperCase()] || (currency === base ? env.BTC_PRICE : undefined);
   if (fixed) {
     const price = Number(fixed);
     if (!Number.isFinite(price) || price <= 0) throw new Error('Invalid BTC price');
@@ -70,10 +70,11 @@ const FX_SOURCES: Array<[name: string, get: (f: string) => Promise<unknown>]> = 
   }],
 ];
 
-export async function usdPerFiat(f = FIAT): Promise<number> {
-  f = f.toLowerCase();
+export async function usdPerFiat(f?: string, env: NodeJS.ProcessEnv = process.env): Promise<number> {
+  const base = fiat(env);
+  f = (f ?? base).toLowerCase();
   if (f === 'usd') return 1;
-  const fixed = process.env['USD_PER_' + f.toUpperCase()] || (f === FIAT && process.env.USD_PER_FIAT);
+  const fixed = env['USD_PER_' + f.toUpperCase()] || (f === base && env.USD_PER_FIAT);
   if (fixed) {
     const value = Number(fixed);
     if (!Number.isFinite(value) || value <= 0) throw new Error('Invalid configured FX rate');
@@ -97,8 +98,14 @@ export async function usdPerFiat(f = FIAT): Promise<number> {
 }
 
 /** Ledger currency per one unit of the buyer's selected currency. */
-export async function accountRate(currency: string): Promise<number> {
-  if (currency === FIAT) return 1;
-  const [selected, base] = await Promise.all([usdPerFiat(currency), usdPerFiat(FIAT)]);
-  return selected / base;
+export async function accountRate(
+  currency: string,
+  env: NodeJS.ProcessEnv = process.env,
+  getUsd: (f?: string) => Promise<number> = (f) => usdPerFiat(f, env),
+): Promise<number> {
+  const base = fiat(env);
+  const target = currency.toLowerCase();
+  if (target === base) return 1;
+  const [selected, baseRate] = await Promise.all([getUsd(target), getUsd(base)]);
+  return selected / baseRate;
 }

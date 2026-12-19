@@ -12,7 +12,7 @@
 // equal chances). A failed call is retried on the next lower tier.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { aliasesOf, type KeyShop } from './keyshop.ts';
+import { aliasesOf, aliasSuffixFromEnv, type KeyShop } from './keyshop.ts';
 
 /** One channel row as the export script reads it from new-api's DB (host only for grouping, never stored). */
 export interface RawChannel {
@@ -144,17 +144,19 @@ export interface RecentCall {
 /** Serves the snapshot (re-read when the file changes) plus the latest real calls, mapped to node names. */
 export class Network {
   file: string;
-  shop?: KeyShop;
+  shop?: Pick<KeyShop, 'recentCalls'>;
+  aliasSuffix?: RegExp;
   private cached?: { mtimeMs: number; snap: UpstreamSnapshot; nodeOfChannel: Map<number, string>; aliases: Map<string, string> };
   private recentCache?: { at: number; calls: Promise<RecentCall[]> };
 
-  constructor(file: string, shop?: KeyShop) {
+  constructor(file: string, shop?: Pick<KeyShop, 'recentCalls'>, aliasSuffix?: RegExp) {
     this.file = file;
     this.shop = shop;
+    this.aliasSuffix = aliasSuffix;
   }
 
-  static fromEnv(shop?: KeyShop): Network | undefined {
-    return process.env.UPSTREAMS_FILE ? new Network(process.env.UPSTREAMS_FILE, shop) : undefined;
+  static fromEnv(shop?: Pick<KeyShop, 'recentCalls'>, env: NodeJS.ProcessEnv = process.env): Network | undefined {
+    return env.UPSTREAMS_FILE ? new Network(env.UPSTREAMS_FILE, shop, aliasSuffixFromEnv(env)) : undefined;
   }
 
   private load() {
@@ -162,8 +164,10 @@ export class Network {
     if (this.cached?.mtimeMs !== mtimeMs) {
       const snap = JSON.parse(fs.readFileSync(this.file, 'utf8')) as UpstreamSnapshot;
       const nodeOfChannel = new Map(snap.providers.flatMap((p) => p.nodes.map((n) => [n.channel, n.name] as [number, string])));
-      // MODEL_ALIAS_SUFFIX (see keyshop.ts): names from the routes and from every node, switched-off ones too
-      const aliases = aliasesOf([...new Set([...Object.keys(snap.routes), ...snap.providers.flatMap((p) => p.nodes.flatMap((n) => n.models))])]);
+      const aliases = aliasesOf(
+        [...new Set([...Object.keys(snap.routes), ...snap.providers.flatMap((p) => p.nodes.flatMap((n) => n.models))])],
+        this.aliasSuffix,
+      );
       this.cached = { mtimeMs, snap, nodeOfChannel, aliases };
     }
     return this.cached;

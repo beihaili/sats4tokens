@@ -64,8 +64,8 @@ function crashPoint(name: string): void {
 }
 
 /** Load the wallet seed from SEED (hex) or data/seed.hex, creating it on first run. */
-export function loadSeed(dataDir: string): Uint8Array {
-  if (process.env.SEED) return Buffer.from(process.env.SEED, 'hex');
+export function loadSeed(dataDir: string, env: NodeJS.ProcessEnv = process.env): Uint8Array {
+  if (env.SEED) return Buffer.from(env.SEED, 'hex');
   const file = path.join(dataDir, 'seed.hex');
   if (!fs.existsSync(file)) {
     fs.mkdirSync(dataDir, { recursive: true });

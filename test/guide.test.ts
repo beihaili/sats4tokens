@@ -120,8 +120,8 @@ test('web/guide.js builds valid snippets for Claude, Codex, DeepSeek/Other, Open
   }
 });
 
-test('src/server.ts wires /guide, /guide/zh, /apps, /apps/zh and EN/ZH docs exist with cross-links', () => {
-  const srv = readFile('src', 'server.ts');
+test('src/gateway-server.ts wires /guide, /guide/zh, /apps, /apps/zh and EN/ZH docs exist with cross-links', () => {
+  const srv = readFile('src', 'gateway-server.ts');
   assert.ok(srv.includes("p === '/guide' || p === '/apps' ? 'guide.html'"));
   assert.ok(srv.includes("p === '/guide/zh' || p === '/apps/zh' ? 'guide-zh.html'"));
 

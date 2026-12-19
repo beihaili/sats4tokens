@@ -55,10 +55,12 @@ const VENDOR_NAMES: Record<string, string> = { 智谱: 'Zhipu GLM', 字节跳动
 // MODEL_ALIAS_SUFFIX: regex of name suffixes the operator gives extra routes of one model (e.g. `-a$|-b$`). Such
 // aliases still work with a key, but the public lists (/api/models, /network) leave them out and show their calls
 // under the base name: they look like duplicates, and a suffix can name an upstream. Kept in env, not in the code.
-const ALIAS_SUFFIX = process.env.MODEL_ALIAS_SUFFIX ? new RegExp(process.env.MODEL_ALIAS_SUFFIX) : undefined;
+export function aliasSuffixFromEnv(env: NodeJS.ProcessEnv = process.env): RegExp | undefined {
+  return env.MODEL_ALIAS_SUFFIX ? new RegExp(env.MODEL_ALIAS_SUFFIX) : undefined;
+}
 
 /** alias → base name, for every name matching `suffix` whose base name is in the list too (else it isn't hidden). */
-export function aliasesOf(names: string[], suffix = ALIAS_SUFFIX): Map<string, string> {
+export function aliasesOf(names: string[], suffix?: RegExp): Map<string, string> {
   const all = new Set(names);
   const out = new Map<string, string>();
   if (!suffix) return out;
@@ -73,18 +75,20 @@ export class KeyShop {
   url: string;
   headers: Record<string, string>;
   baseUrlEnv?: string;
+  aliasSuffix?: RegExp;
 
-  constructor(url: string, userId: string, token: string, baseUrl?: string) {
+  constructor(url: string, userId: string, token: string, baseUrl?: string, aliasSuffix?: RegExp) {
     this.url = url.replace(/\/$/, '');
     this.headers = { 'content-type': 'application/json', authorization: token, 'new-api-user': userId };
     this.baseUrlEnv = baseUrl;
+    this.aliasSuffix = aliasSuffix;
   }
 
   /** From env, or undefined when the key shop isn't configured. */
-  static fromEnv(): KeyShop | undefined {
-    const { NEWAPI_URL, NEWAPI_USER_ID, NEWAPI_TOKEN, KEY_BASE_URL } = process.env;
+  static fromEnv(env: NodeJS.ProcessEnv = process.env): KeyShop | undefined {
+    const { NEWAPI_URL, NEWAPI_USER_ID, NEWAPI_TOKEN, KEY_BASE_URL } = env;
     if (!NEWAPI_URL || !NEWAPI_USER_ID || !NEWAPI_TOKEN) return undefined;
-    return new KeyShop(NEWAPI_URL, NEWAPI_USER_ID, NEWAPI_TOKEN, KEY_BASE_URL);
+    return new KeyShop(NEWAPI_URL, NEWAPI_USER_ID, NEWAPI_TOKEN, KEY_BASE_URL, aliasSuffixFromEnv(env));
   }
 
   private async api(method: string, path: string, body?: unknown): Promise<any> {
@@ -219,7 +223,7 @@ export class KeyShop {
       return m ? Number(m[1]) * ratio : undefined;
     };
     const inGroup = j.data.filter((m) => (m.enable_groups ?? []).includes(group));
-    const aliases = aliasesOf(inGroup.map((m) => String(m.model_name)));
+    const aliases = aliasesOf(inGroup.map((m) => String(m.model_name)), this.aliasSuffix);
     const list: ModelPrice[] = inGroup
       .filter((m) => !aliases.has(String(m.model_name)))
       .map((m) => {

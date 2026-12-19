@@ -202,7 +202,7 @@ export class AutoTopups {
       }
       return;
     }
-    o.topup!.auto = {};
+    o.topup!.auto ??= {};
     this.d.save();
     this.d.log(`🔁 ${key.id.slice(0, 10)}…: balance ${balance.toFixed(2)} < ${a.below} → auto top-up ${o.id.slice(0, 10)}… (${o.money})`);
     return this.send(key, o);
