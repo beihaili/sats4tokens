@@ -38,6 +38,12 @@ export interface Pool {
   available: number;
 }
 
+export class PoolContendedError extends Error {
+  constructor() {
+    super('key pool changed during read');
+  }
+}
+
 export interface ModelPrice {
   model: string;
   vendor: string;
@@ -157,9 +163,17 @@ export class KeyShop {
     if (!t) return undefined;
     const total = (t: any) => Number(t.remain_quota) + Number(t.used_quota);
     if (tp.base === undefined || tp.add === undefined) {
+      const prevBase = tp.base;
+      const prevAdd = tp.add;
       tp.base = total(t);
       tp.add = Math.round((creditOf(o) / price) * quotaPerUnit); // bonus included
-      save(); // write-ahead: from here on a retry knows what the total was before this top-up
+      try {
+        save(); // write-ahead: from here on a retry knows what the total was before this top-up
+      } catch (e) {
+        tp.base = prevBase;
+        tp.add = prevAdd;
+        throw e;
+      }
     }
     const missing = decideTopup(total(t), tp.base, tp.add);
     if (missing > 0) {
@@ -207,7 +221,7 @@ export class KeyShop {
         this.poolCache = { at: Date.now(), pool };
         return pool;
       }
-      if (attempt >= 4) return pool;
+      if (attempt >= 31) throw new PoolContendedError();
     }
   }
   poolCache?: { at: number; pool: Pool };

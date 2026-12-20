@@ -302,3 +302,34 @@ test('free chat token: created once with only the free models, reset to the day 
   Object.assign(tok, { status: 2 });
   assert.deepEqual(await s.resetFreeToken(t.id, 1, ['cheap-a']), { status: 2 }, 'the operator switched it off: stays off');
 });
+
+test('topUp rolls back base/add when write-ahead save() throws, preventing double credit on restart', async () => {
+  const k = soldKey(7);
+  const t = paid(makeTopupOrder(k, '10', opts));
+  const fx = fakeNewApi([{ id: 7, remain_quota: 5 * 2 * QPU }]); // €5 at PRICE=0.5
+  const s = shop();
+
+  let diskOrder: Order = structuredClone(t);
+  let failSave = true;
+  const save = () => {
+    if (failSave) throw new Error('ENOSPC write-ahead');
+    diskOrder = structuredClone(t);
+  };
+
+  await assert.rejects(() => s.topUp(t, save), /ENOSPC/);
+  assert.equal(fx.puts, 0, 'PUT /api/token/ must not execute when write-ahead save failed');
+  assert.equal(t.topup!.base, undefined);
+  assert.equal(t.topup!.add, undefined);
+
+  await assert.rejects(() => s.topUp(t, save), /ENOSPC/);
+  assert.equal(fx.puts, 0);
+
+  failSave = false;
+  const applied = await s.topUp(t, save);
+  assert.equal(applied?.remaining, 15);
+  assert.equal(fx.puts, 1);
+
+  const replay = await s.topUp(diskOrder, () => {});
+  assert.equal(replay?.remaining, 15);
+  assert.equal(fx.puts, 1);
+});

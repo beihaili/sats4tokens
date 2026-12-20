@@ -555,3 +555,92 @@ test('engine: isClosed aborts tick across keys and before creating orders or pay
   assert.equal(newTopupCalls, 0);
   assert.equal(payCalls, 0);
 });
+
+test('engine: send() re-checks state and expiresAt after invoice(), never paying PAID or EXPIRED orders', async () => {
+  for (const mode of ['paid', 'expired'] as const) {
+    const k = soldKey({ money: '5', below: 2, perDay: 20 });
+    const o = autoOrder(k, {});
+    o.quote = { id: 'q1', request: 'lnbc-1' };
+    const data = emptyLedger();
+    data.orders.push(k, o);
+    let currentNow = NOW + 1000;
+    let payCalls = 0;
+    const auto = new AutoTopups({
+      data: () => data,
+      save: () => {},
+      remaining: async () => 0.1,
+      newTopup: async () => { throw new Error('unused'); },
+      invoice: async () => {
+        if (mode === 'paid') {
+          o.state = 'PAID';
+          o.paid = { at: currentNow, via: 'cashu', sats: o.sats, fee: 0 };
+        } else {
+          currentNow = o.expiresAt + 1000;
+          o.state = 'EXPIRED';
+        }
+        return 'lnbc-1';
+      },
+      checkSoon: () => {},
+      pay: async () => { payCalls++; return { preimage: '00' }; },
+      now: () => currentNow,
+      log: () => {},
+    });
+    await auto.tick();
+    assert.equal(payCalls, 0, `${mode} order must never be sent to wallet`);
+    assert.equal(o.topup!.auto!.sentAt, undefined);
+  }
+});
+
+test('engine: send() and step() roll back sentAt and pausedAt when save() throws transiently', async () => {
+  {
+    const k = soldKey({ money: '5', below: 2, perDay: 20 });
+    const o = autoOrder(k, {});
+    o.quote = { id: 'q1', request: 'lnbc-1' };
+    const data = emptyLedger();
+    data.orders.push(k, o);
+    let disk = JSON.stringify(data);
+    let failOnce = true;
+    let payCalls = 0;
+    const auto = new AutoTopups({
+      data: () => data,
+      save: () => {
+        if (failOnce) { failOnce = false; throw new Error('ENOSPC'); }
+        disk = JSON.stringify(data);
+      },
+      remaining: async () => 0.1,
+      newTopup: async () => { throw new Error('unused'); },
+      invoice: async () => 'lnbc-1',
+      checkSoon: () => {},
+      pay: async () => { payCalls++; return { preimage: '00' }; },
+      now: () => NOW + 1000,
+      log: () => {},
+    });
+    await auto.tick();
+    assert.equal(payCalls, 0);
+    assert.equal(o.topup!.auto!.sentAt, undefined);
+    assert.equal(JSON.parse(disk).orders[1].topup.auto.sentAt, undefined);
+
+    await auto.tick();
+    assert.equal(payCalls, 1);
+    assert.equal(o.topup!.auto!.outcome, 'paid');
+  }
+  {
+    const k = soldKey();
+    const data = emptyLedger();
+    data.orders.push(k);
+    const auto = new AutoTopups({
+      data: () => data,
+      save: () => { throw new Error('ENOSPC'); },
+      remaining: async () => undefined,
+      newTopup: async () => { throw new Error('unused'); },
+      invoice: async () => 'lnbc-1',
+      checkSoon: () => {},
+      pay: async () => ({ preimage: '00' }),
+      now: () => NOW + 1000,
+      log: () => {},
+    });
+    await auto.tick();
+    assert.equal(k.auto!.pausedAt, undefined);
+    assert.equal(k.auto!.lastError, undefined);
+  }
+});

@@ -9,10 +9,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createGatewayServer, parseJsonBody } from '../src/gateway-server.ts';
-import { Ledger, makeKeyOrder, makeOrder, openTopups, pendingMoney } from '../src/ledger.ts';
+import { Ledger, makeKeyOrder, makeOrder, makeTopupOrder, openTopups, pendingMoney } from '../src/ledger.ts';
 import { signed } from '../src/epay.ts';
 import { accountRate } from '../src/price.ts';
-import { KeyShop } from '../src/keyshop.ts';
+import { KeyShop, PoolContendedError } from '../src/keyshop.ts';
+import { BitcoinWallet } from '../src/bitcoin.ts';
 import { Network } from '../src/upstreams.ts';
 import { AutoTopups } from '../src/autotopup.ts';
 import { DISABLED_INTERVALS, stubGateway, stubShop } from './helpers.ts';
@@ -1700,6 +1701,479 @@ test('transient ledger.save() failure rolls back in-memory mutations in /api/buy
     assert.equal(ledger.data.orders.length, disk.orders.length);
     assert.equal(diskIds.has(buy2Json.id), true);
     assert.equal(diskIds.has(sub2Id), true);
+  } finally {
+    await closeWithin(app);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('pool() >=5 mid-scan deliveries never oversell and PoolContendedError fails closed (503)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 's4t-pool-5x-'));
+  const ledger = new Ledger(join(dir, 'ledger.json'));
+  const now = Date.now();
+  const paid: ReturnType<typeof makeKeyOrder>[] = [];
+  for (let i = 0; i < 5; i++) {
+    const o = makeKeyOrder('5', { fiat: 'eur', btcPrice: 100_000, now, ttlMs: 30 * 60_000 });
+    o.state = 'PAID';
+    o.notify.nextAt = 0;
+    ledger.data.orders.push(o);
+    paid.push(o);
+  }
+  ledger.save();
+
+  const tokens: Array<Record<string, any>> = [];
+  let onScan: (() => void) | undefined;
+  const mockApi = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    const b = body ? JSON.parse(body) : {};
+    const u = new URL(req.url ?? '/', 'http://local');
+    res.setHeader('content-type', 'application/json');
+    let data: unknown = null;
+    if (u.pathname === '/api/status') data = { quota_per_unit: 500_000, price: 1, server_address: 'http://local' };
+    else if (u.pathname === '/api/user/self') data = { quota: 31 * 500_000 };
+    else if (u.pathname === '/api/token/search') data = tokens.filter((t) => t.name === u.searchParams.get('keyword'));
+    else if (u.pathname === '/api/token/' && req.method === 'POST') {
+      tokens.push({ ...b, id: tokens.length + 1, used_quota: 0, status: 1 });
+      data = { id: tokens.length };
+    } else if (u.pathname === '/api/token/' && req.method === 'GET') {
+      const snap = { items: tokens.map((t) => ({ ...t })), total: tokens.length };
+      if (onScan) {
+        const fn = onScan;
+        onScan = undefined;
+        await fn();
+      }
+      data = snap;
+    } else {
+      const m = u.pathname.match(/^\/api\/token\/(\d+)\/key$/);
+      if (m) data = { key: 'sk-synthetic-' + m[1] };
+    }
+    res.end(JSON.stringify({ success: true, data }));
+  });
+  await new Promise<void>((r) => mockApi.listen(0, '127.0.0.1', r));
+  const apiUrl = `http://127.0.0.1:${(mockApi.address() as AddressInfo).port}`;
+  const shop = new KeyShop(apiUrl, '1', 'synthetic');
+
+  const app = await createGatewayServer({
+    env: { EPAY_KEY: 'synthetic', DATA_DIR: dir, FIAT: 'eur', BTC_PRICE: '100000', POOL_RESERVE: '0', POOL_ALERT: '0' },
+    ledger,
+    gateway: stubGateway(),
+    shop,
+    intervals: DISABLED_INTERVALS,
+  });
+  const { url } = await app.listen(0, '127.0.0.1');
+
+  try {
+    let completed = 0;
+    const arm = () => {
+      if (completed >= paid.length) return;
+      onScan = async () => {
+        const o = paid[completed++];
+        o.apiKey = await shop.createKey(o);
+        o.notify = { ...o.notify, done: true, doneAt: Date.now(), lastError: undefined };
+        ledger.save();
+        arm();
+      };
+    };
+    arm();
+
+    const buyRes = await fetch(url + '/api/buy', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ money: 10 }),
+    });
+    assert.equal(buyRes.status, 503);
+    assert.equal(completed, 5);
+  } finally {
+    await closeWithin(app);
+    mockApi.closeAllConnections();
+    await new Promise<void>((r) => mockApi.close(() => r()));
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  const dir2 = mkdtempSync(join(tmpdir(), 's4t-pool-contend-'));
+  const app2 = await createGatewayServer({
+    env: { EPAY_KEY: 'synthetic', DATA_DIR: dir2, FIAT: 'eur', BTC_PRICE: '100000' },
+    gateway: stubGateway(),
+    shop: stubShop(10_000, { pool: async () => { throw new PoolContendedError(); } }),
+    intervals: DISABLED_INTERVALS,
+  });
+  const { url: url2 } = await app2.listen(0, '127.0.0.1');
+  try {
+    const res = await fetch(url2 + '/api/buy', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ money: 10 }),
+    });
+    assert.equal(res.status, 503);
+  } finally {
+    await closeWithin(app2);
+    rmSync(dir2, { recursive: true, force: true });
+  }
+});
+
+test('slow poolLeft() on manual /api/buy and auto.tick() does not head-of-line block POST /submit.php', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 's4t-pool-hol-'));
+  const ledger = new Ledger(join(dir, 'ledger.json'));
+  const now = Date.now();
+  const key = makeKeyOrder('10', { fiat: 'eur', btcPrice: 100_000, now, ttlMs: 30 * 60_000 });
+  key.state = 'PAID';
+  key.notify.done = true;
+  key.apiKey = { key: 'sk-synthetic-hol-pool-0001', baseUrl: 'http://local/v1', tokenId: 61 };
+  key.auto = { nwc: TEST_NWC, wallet: 'a'.repeat(64), relay: 'relay.example.com', money: '10', below: 50, perDay: 100, since: now - 1000, failures: 0 };
+  ledger.data.orders.push(key);
+  ledger.save();
+
+  let poolGate: { entered: ReturnType<typeof deferred<void>>; release: ReturnType<typeof deferred<void>> } | undefined;
+  const app = await createGatewayServer({
+    env: { EPAY_KEY: 'synthetic', EPAY_PID: '1001', DATA_DIR: dir, FIAT: 'eur', BTC_PRICE: '100000' },
+    ledger,
+    gateway: stubGateway(),
+    shop: stubShop(10_000, {
+      remaining: async () => 1,
+      pool: async () => {
+        if (poolGate) {
+          const g = poolGate;
+          poolGate = undefined;
+          g.entered.resolve();
+          await g.release.promise;
+        }
+        return { quota: 10_000, owed: 0, available: 10_000 };
+      },
+    }),
+    accountRate: async () => 1,
+    intervals: DISABLED_INTERVALS,
+  });
+  const { url: base } = await app.listen(0, '127.0.0.1');
+  const submit = async (n: string) => {
+    const params = signed({ pid: '1001', type: 'bitcoin', out_trade_no: 'POOL-HOL-' + n, notify_url: 'http://127.0.0.1:1/cb', name: 'x', money: '5.00' }, 'synthetic');
+    const t0 = performance.now();
+    const r = await fetch(base + '/submit.php', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(params).toString(),
+      redirect: 'manual',
+    });
+    return { status: r.status, ms: performance.now() - t0 };
+  };
+
+  try {
+    const gate1 = { entered: deferred(), release: deferred() };
+    poolGate = gate1;
+    const buyP = fetch(base + '/api/buy', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ money: 10 }),
+    });
+    await gate1.entered.promise;
+    const a = await submit('A');
+    assert.equal(a.status, 302);
+    assert.ok(a.ms < 100, `/submit.php behind manual poolLeft took ${a.ms.toFixed(1)}ms`);
+    gate1.release.resolve();
+    assert.equal((await buyP).status, 200);
+
+    const gate2 = { entered: deferred(), release: deferred() };
+    poolGate = gate2;
+    const autoRes = await fetch(base + '/api/autotopup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key: key.apiKey.key, money: '10', below: 50, perDay: 100 }),
+    });
+    assert.equal(autoRes.status, 200);
+    await gate2.entered.promise;
+    const b = await submit('B');
+    assert.equal(b.status, 302);
+    assert.ok(b.ms < 100, `/submit.php behind auto poolLeft took ${b.ms.toFixed(1)}ms`);
+    gate2.release.resolve();
+  } finally {
+    poolGate?.release.resolve();
+    await closeWithin(app);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('freeChat disconnect during freeDesk.ready() refunds quota and skips upstream; blocked ready()/bitcoin.address() respect closeGraceMs', async () => {
+  {
+    const dir = mkdtempSync(join(tmpdir(), 's4t-free-disc-'));
+    const tokenEntered = deferred();
+    const tokenRelease = deferred();
+    let upstreamHits = 0;
+    const upstream = http.createServer((_req, res) => {
+      upstreamHits++;
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end('data: [DONE]\n\n');
+    });
+    await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r));
+    const upPort = (upstream.address() as AddressInfo).port;
+
+    const app = await createGatewayServer({
+      env: { EPAY_KEY: 'synthetic', DATA_DIR: dir, FIAT: 'eur', FREE_MODELS: 'gpt-test', FREE_PER_DAY: '1', FREE_BUDGET: '1' },
+      gateway: stubGateway(),
+      shop: stubShop(10_000, {
+        url: `http://127.0.0.1:${upPort}`,
+        freeToken: async () => { tokenEntered.resolve(); await tokenRelease.promise; return { id: 1, key: 'sk-free' }; },
+        resetFreeToken: async () => ({ status: 1 }),
+      }),
+      intervals: DISABLED_INTERVALS,
+    });
+    const { port, url } = await app.listen(0, '127.0.0.1');
+    try {
+      const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/api/free/chat', headers: { 'content-type': 'application/json' } });
+      req.on('error', () => {});
+      req.end(JSON.stringify({ model: 'gpt-test', messages: [{ role: 'user', content: 'hi' }] }));
+      await tokenEntered.promise;
+      req.destroy();
+      await new Promise((r) => setTimeout(r, 40));
+      tokenRelease.resolve();
+      await new Promise((r) => setTimeout(r, 40));
+
+      const info = (await (await fetch(url + '/api/free')).json()) as { left: number };
+      assert.equal(upstreamHits, 0);
+      assert.equal(info.left, 1);
+    } finally {
+      tokenRelease.resolve();
+      await closeWithin(app);
+      await new Promise<void>((r) => upstream.close(() => r()));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  {
+    const dir = mkdtempSync(join(tmpdir(), 's4t-close-hang-'));
+    const ledger = new Ledger(join(dir, 'ledger.json'));
+    const order = makeKeyOrder('10', { fiat: 'eur', btcPrice: 100_000, now: Date.now(), ttlMs: 30 * 60_000 });
+    ledger.data.orders.push(order);
+    ledger.save();
+
+    const freeEntered = deferred();
+    const freeRelease = deferred();
+    const btcEntered = deferred();
+    const btcRelease = deferred();
+    const bitcoin = new BitcoinWallet(async (method) => {
+      if (method === 'getblockchaininfo') {
+        btcEntered.resolve();
+        await btcRelease.promise;
+        return { chain: 'main', initialblockdownload: false, blocks: 900000, headers: 900000, time: Math.floor(Date.now() / 1000) } as any;
+      }
+      if (method === 'getwalletinfo') return { scanning: false, private_keys_enabled: false, blank: false } as any;
+      if (method === 'getnewaddress') return ('bc1q' + 'a'.repeat(38)) as any;
+      throw new Error('unexpected ' + method);
+    }, 3);
+
+    const app = await createGatewayServer({
+      env: { EPAY_KEY: 'synthetic', DATA_DIR: dir, FIAT: 'eur', FREE_MODELS: 'gpt-test', FREE_PER_DAY: '5', FREE_BUDGET: '1' },
+      ledger,
+      gateway: stubGateway(),
+      shop: stubShop(10_000, {
+        freeToken: async () => { freeEntered.resolve(); await freeRelease.promise; return { id: 1, key: 'sk-free' }; },
+        resetFreeToken: async () => ({ status: 1 }),
+      }),
+      bitcoin,
+      intervals: DISABLED_INTERVALS,
+    });
+    const { url } = await app.listen(0, '127.0.0.1');
+    try {
+      const freeP = fetch(url + '/api/free/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'gpt-test', messages: [{ role: 'user', content: 'hi' }] }),
+      }).catch(() => undefined);
+      const btcP = fetch(url + `/api/order/${order.id}/bitcoin`, { method: 'POST' }).catch(() => undefined);
+      await Promise.all([freeEntered.promise, btcEntered.promise]);
+
+      const elapsed = await closeWithin(app, 800);
+      assert.ok(elapsed < 800, `app.close() took ${elapsed.toFixed(1)}ms`);
+      assert.equal(order.bitcoin, undefined);
+
+      freeRelease.resolve();
+      btcRelease.resolve();
+      await Promise.allSettled([freeP, btcP]);
+      assert.equal(order.bitcoin, undefined);
+    } finally {
+      freeRelease.resolve();
+      btcRelease.resolve();
+      await app.close().catch(() => {});
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('src/server.ts SIGTERM drains in-flight POST /api/buy to 200 with connection: close before exiting', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 's4t-sigterm-drain-'));
+  let tokenHits = 0;
+  const buyEntered = deferred();
+  const stubApi = http.createServer(async (req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const json = (d: unknown) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ success: true, data: d }));
+    };
+    if (u.pathname === '/api/status') return json({ quota_per_unit: 500_000, price: 1, server_address: 'http://127.0.0.1:9999' });
+    if (u.pathname === '/api/user/self') return json({ quota: 100 * 500_000, group: 'default' });
+    if (u.pathname === '/api/token/') {
+      tokenHits++;
+      // Hit 1 is startup poolLeft() warming; return 500 so /api/buy always enters hit 2 deterministically.
+      if (tokenHits === 1) {
+        res.writeHead(500);
+        res.end('{}');
+        return;
+      }
+      buyEntered.resolve();
+      await new Promise((r) => setTimeout(r, 350));
+      return json({ items: [], total: 0 });
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>((r) => stubApi.listen(0, '127.0.0.1', r));
+  const apiPort = (stubApi.address() as AddressInfo).port;
+  const probe = net.createServer();
+  await new Promise<void>((r) => probe.listen(0, '127.0.0.1', r));
+  const port = (probe.address() as AddressInfo).port;
+  await new Promise<void>((r) => probe.close(() => r()));
+
+  const repoRoot = resolve(import.meta.dirname, '..');
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/server.ts'], {
+    cwd: repoRoot,
+    env: {
+      PATH: process.env.PATH,
+      PORT: String(port),
+      EPAY_KEY: 'synthetic',
+      FIAT: 'eur',
+      BTC_PRICE: '100000',
+      DATA_DIR: dir,
+      MINT_URL: 'http://127.0.0.1:1',
+      MINT_ALLOW_DEGRADED: '1',
+      NEWAPI_URL: `http://127.0.0.1:${apiPort}`,
+      NEWAPI_USER_ID: '1',
+      NEWAPI_TOKEN: 'synthetic',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const exitP = new Promise<number | null>((r) => child.once('exit', (code) => r(code)));
+  try {
+    await new Promise<void>((resolveReady, rejectReady) => {
+      let out = '';
+      const t = setTimeout(() => rejectReady(new Error('server.ts start timeout')), 4000);
+      child.stdout.on('data', (c: Buffer) => {
+        out += c.toString('utf8');
+        if (out.includes('gateway on')) {
+          clearTimeout(t);
+          resolveReady();
+        }
+      });
+    });
+
+    const buyP = fetch(`http://127.0.0.1:${port}/api/buy`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ money: '10' }),
+    });
+    await buyEntered.promise;
+    child.kill('SIGTERM');
+
+    const res = await buyP;
+    const exitCode = await exitP;
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('connection'), 'close');
+    const body = (await res.json()) as { id: string };
+    assert.equal(exitCode, 0);
+    const disk = JSON.parse(readFileSync(join(dir, 'ledger.json'), 'utf8')) as { orders: Array<{ id: string }> };
+    assert.equal(disk.orders.some((o) => o.id === body.id), true);
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL');
+    stubApi.closeAllConnections();
+    await new Promise<void>((r) => stubApi.close(() => r()));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('bitcoin.scan and makeKeyOnce/makeTopupOnce roll back in-memory mutations when ledger.save() throws transiently', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 's4t-scan-notify-rb-'));
+  const file = join(dir, 'ledger.json');
+  const ledger = new Ledger(file);
+  const now = Date.now();
+
+  const btcOrder = makeKeyOrder('10', { fiat: 'eur', btcPrice: 100_000, now, ttlMs: 30 * 60_000 });
+  btcOrder.bitcoin = { address: 'bc1q' + 'a'.repeat(38), need: 3, received: 0, confirmations: 0 };
+
+  const keyOrder = makeKeyOrder('5', { fiat: 'eur', btcPrice: 100_000, now, ttlMs: 30 * 60_000 });
+  keyOrder.state = 'PAID';
+  keyOrder.paid = { at: now, via: 'lightning', sats: 5000, fee: 0 };
+  keyOrder.notify.nextAt = 0;
+
+  const parentKey = makeKeyOrder('10', { fiat: 'eur', btcPrice: 100_000, now, ttlMs: 30 * 60_000 });
+  parentKey.state = 'PAID';
+  parentKey.notify.done = true;
+  parentKey.apiKey = { key: 'sk-synthetic-parent-0001', baseUrl: 'http://local/v1', tokenId: 7 };
+
+  const topupOrder = makeTopupOrder(parentKey, '5', { fiat: 'eur', btcPrice: 100_000, now, ttlMs: 30 * 60_000 });
+  topupOrder.state = 'PAID';
+  topupOrder.paid = { at: now, via: 'lightning', sats: 5000, fee: 0 };
+  topupOrder.notify.nextAt = 0;
+
+  ledger.data.orders.push(btcOrder, keyOrder, parentKey, topupOrder);
+  ledger.save();
+
+  const origSave = ledger.save.bind(ledger);
+  let failSaves = 0;
+  ledger.save = () => {
+    if (failSaves > 0) {
+      failSaves--;
+      throw new Error('ENOSPC transient');
+    }
+    origSave();
+  };
+
+  let scanCalls = 0;
+  const bitcoin = new BitcoinWallet(async (method) => {
+    if (method === 'getblockchaininfo') return { chain: 'main', initialblockdownload: false, blocks: 900000, headers: 900000, time: Math.floor(Date.now() / 1000) } as any;
+    if (method === 'getwalletinfo') return { scanning: false, private_keys_enabled: false, blank: false } as any;
+    if (method === 'listreceivedbyaddress') {
+      scanCalls++;
+      return [{ address: btcOrder.bitcoin!.address, amount: btcOrder.sats / 1e8, confirmations: 3, txids: ['tx1'] }] as any;
+    }
+    if (method === 'gettransaction') return { timereceived: Math.floor(now / 1000) + 1 } as any;
+    throw new Error('unexpected ' + method);
+  }, 3);
+
+  failSaves = 3;
+  let createCalls = 0;
+  const app = await createGatewayServer({
+    env: { EPAY_KEY: 'synthetic', DATA_DIR: dir, FIAT: 'eur' },
+    ledger,
+    gateway: stubGateway(),
+    shop: stubShop(10_000, {
+      createKey: async (o) => {
+        createCalls++;
+        if (o.id === btcOrder.id) return { key: 'sk-btc-1', baseUrl: 'http://local/v1', tokenId: 8 };
+        return { key: 'sk-key-1', baseUrl: 'http://local/v1', tokenId: 9 };
+      },
+      topUp: async () => ({ remaining: 15 }),
+    }),
+    bitcoin,
+    intervals: { ...DISABLED_INTERVALS, bitcoinScanMs: 20, notifyMs: 20 },
+  });
+
+  try {
+    await app.listen(0, '127.0.0.1');
+    for (let i = 0; i < 60 && !(keyOrder.notify.done && topupOrder.notify.done && btcOrder.state === 'PAID' && btcOrder.notify.done); i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.ok(scanCalls >= 1);
+    assert.ok(createCalls >= 2);
+    assert.equal(btcOrder.state, 'PAID');
+    assert.equal(keyOrder.notify.done, true);
+    assert.equal(keyOrder.notify.lastError, undefined);
+    assert.equal(keyOrder.notify.attempts, 0);
+    assert.equal(topupOrder.notify.done, true);
+    assert.equal(topupOrder.notify.lastError, undefined);
+    assert.equal(topupOrder.notify.attempts, 0);
+
+    const disk = JSON.parse(readFileSync(file, 'utf8')) as typeof ledger.data;
+    assert.equal(disk.orders.find((o) => o.id === keyOrder.id)?.notify.lastError, undefined);
+    assert.equal(disk.orders.find((o) => o.id === topupOrder.id)?.notify.done, true);
+    assert.equal(disk.orders.find((o) => o.id === btcOrder.id)?.state, 'PAID');
   } finally {
     await closeWithin(app);
     rmSync(dir, { recursive: true, force: true });

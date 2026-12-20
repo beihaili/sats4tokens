@@ -137,7 +137,7 @@ export interface AutoDeps {
   data: () => LedgerData;
   save: () => void;
   remaining: (tokenId: number) => Promise<number | undefined>; // key balance in FIAT, undefined = token deleted
-  newTopup: (key: Order, money: string, expectedAuto?: AutoTopup) => Promise<Order | string>; // a saved top-up order, or why not (pool)
+  newTopup: (key: Order, money: string, expectedAuto?: AutoTopup) => Promise<Order | string>; // a saved top-up order, or why not
   invoice: (orderId: string) => Promise<string>; // the order's bolt11 (created once)
   checkSoon: (orderId: string) => void; // the wallet says it paid: check the quote next
   pay: (c: NwcConnection, invoice: string) => Promise<{ preimage: string }>;
@@ -187,11 +187,26 @@ export class AutoTopups {
 
   private declineUnsent(o: Order, reason: string): void {
     const s = (o.topup!.auto ??= {});
-    if (s.sentAt === undefined && !s.outcome) {
-      s.outcome = 'declined';
-      s.error = reason;
+    if (s.sentAt !== undefined || s.outcome) return;
+    const prevError = s.error;
+    s.outcome = 'declined';
+    s.error = reason;
+    try {
+      this.d.save();
+    } catch (e) {
+      s.outcome = undefined;
+      s.error = prevError;
+      throw e;
     }
-    this.d.save();
+  }
+
+  private cannotSend(o: Order, s: AutoSend, declineExpired: boolean): boolean {
+    if (o.state === 'PAID' || o.state === 'SETTLING' || s.sentAt !== undefined || !!s.outcome) return true;
+    if (o.state !== 'PENDING' || o.expiresAt <= this.d.now()) {
+      if (declineExpired) this.declineUnsent(o, 'order expired before wallet payment');
+      return true;
+    }
+    return false;
   }
 
   /** One pass over the keys with auto top-up on. Skips if the previous pass is still running. */
@@ -231,11 +246,16 @@ export class AutoTopups {
           this.declineUnsent(open, 'auto top-up settings changed');
           return;
         }
-        return this.send(key, open, snap); // crashed before sending
+        return this.send(key, open, snap);
       }
       if (s.sentAt !== undefined && !s.outcome && !this.sending.has(open.id)) {
         s.outcome = 'unknown'; // crashed while the wallet was asked: it may have paid, so never ask again
-        this.d.save();
+        try {
+          this.d.save();
+        } catch (e) {
+          s.outcome = undefined;
+          throw e;
+        }
       }
       return;
     }
@@ -244,9 +264,17 @@ export class AutoTopups {
     if (this.closed() || !this.sameActiveAuto(key, snap)) return;
     const afterRemaining = this.d.now();
     if (balance === undefined) {
+      const prevPausedAt = a.pausedAt;
+      const prevLastError = a.lastError;
       a.pausedAt = afterRemaining;
       a.lastError = 'the key no longer exists';
-      this.d.save();
+      try {
+        this.d.save();
+      } catch (e) {
+        a.pausedAt = prevPausedAt;
+        a.lastError = prevLastError;
+        throw e;
+      }
       return;
     }
     const dec = decideAuto(this.d.data(), key, balance, afterRemaining);
@@ -254,17 +282,29 @@ export class AutoTopups {
     const o = await this.d.newTopup(key, snap.money, a);
     if (typeof o === 'string') {
       if (!this.closed() && this.sameActiveAuto(key, snap) && a.lastError !== o) {
+        const prevLastError = a.lastError;
         a.lastError = o; // e.g. the pool is sold out: not the wallet's fault, no failure counted
-        this.d.save();
+        try {
+          this.d.save();
+        } catch (e) {
+          a.lastError = prevLastError;
+          throw e;
+        }
       }
       return;
     }
+    const hadAuto = o.topup!.auto !== undefined;
     o.topup!.auto ??= {};
     if (!this.sameActiveAuto(key, snap)) {
       this.declineUnsent(o, 'auto top-up settings changed');
       return;
     }
-    this.d.save();
+    try {
+      this.d.save();
+    } catch (e) {
+      if (!hadAuto) delete o.topup!.auto;
+      throw e;
+    }
     if (this.closed()) return;
     this.d.log(`🔁 ${key.id.slice(0, 10)}…: balance ${balance.toFixed(2)} < ${snap.below} → auto top-up ${o.id.slice(0, 10)}… (${o.money})`);
     return this.send(key, o, snap);
@@ -272,7 +312,7 @@ export class AutoTopups {
 
   private async send(key: Order, o: Order, snap: AutoSnapshot): Promise<void> {
     const s = (o.topup!.auto ??= {});
-    if (this.closed()) return;
+    if (this.closed() || this.cannotSend(o, s, false)) return;
     if (!this.sameActiveAuto(key, snap)) {
       this.declineUnsent(o, 'auto top-up settings changed');
       return;
@@ -283,19 +323,40 @@ export class AutoTopups {
       conn = checkNwc(snap.nwc);
       invoice = await this.d.invoice(o.id);
     } catch (e) {
+      if (this.cannotSend(o, s, true)) return;
+      const prevError = s.error;
+      const prevFailures = snap.ref.failures;
+      const prevLastError = snap.ref.lastError;
+      const prevNextTryAt = snap.ref.nextTryAt;
+      const prevPausedAt = snap.ref.pausedAt;
       s.outcome = 'declined'; // nothing was sent
       s.error = (e as Error).message;
       if (this.sameActiveAuto(key, snap)) recordFailure(snap.ref, s.error, this.d.now());
-      this.d.save();
+      try {
+        this.d.save();
+      } catch (saveErr) {
+        s.outcome = undefined;
+        s.error = prevError;
+        snap.ref.failures = prevFailures;
+        snap.ref.lastError = prevLastError;
+        snap.ref.nextTryAt = prevNextTryAt;
+        snap.ref.pausedAt = prevPausedAt;
+        throw saveErr;
+      }
       return;
     }
-    if (this.closed()) return;
+    if (this.closed() || this.cannotSend(o, s, true)) return;
     if (!this.sameActiveAuto(key, snap)) {
       this.declineUnsent(o, 'auto top-up settings changed');
       return;
     }
     s.sentAt = this.d.now();
-    this.d.save(); // before sending: after a crash from here on, this invoice is never sent again
+    try {
+      this.d.save(); // before sending: after a crash from here on, this invoice is never sent again
+    } catch (e) {
+      s.sentAt = undefined;
+      throw e;
+    }
     this.sending.add(o.id);
     try {
       await this.d.pay(conn, invoice);

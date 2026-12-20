@@ -162,3 +162,54 @@ test('openTopups: unpaid hand-made top-ups of one key only', async () => {
   assert.equal(open.length, 1);
   assert.equal(open[0], data.orders[0]);
 });
+
+test('Ledger.save handles partial writeSync, rejects stalled short writes, and cleans up fd and .tmp on error', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-short-'));
+  const file = path.join(dir, 'ledger.json');
+  const origWriteSync = fs.writeSync;
+  try {
+    const l = new Ledger(file);
+    newOrder(l.data);
+    l.save();
+    const before = fs.readFileSync(file, 'utf8');
+
+    let chunkedCalls = 0;
+    (fs as any).writeSync = (fd: number, buf: Uint8Array, offset: number, length: number) => {
+      chunkedCalls++;
+      return origWriteSync(fd, buf, offset, Math.min(length, 64));
+    };
+    l.data.proofs.push('chunked-proof');
+    l.save();
+    assert.ok(chunkedCalls > 1);
+    assert.deepEqual(new Ledger(file).data.proofs, ['chunked-proof']);
+
+    const validAfterChunk = fs.readFileSync(file, 'utf8');
+    const fdDir = '/dev/fd';
+    const beforeFds = fs.existsSync(fdDir) ? fs.readdirSync(fdDir).length : -1;
+    let firstChunk = true;
+    (fs as any).writeSync = (fd: number, buf: Uint8Array, offset: number, length: number) => {
+      if (firstChunk) {
+        firstChunk = false;
+        return origWriteSync(fd, buf, offset, Math.min(length, 32));
+      }
+      return 0;
+    };
+    l.data.proofs.push('should-not-commit');
+    assert.throws(() => l.save(), /short write/);
+    assert.equal(fs.existsSync(file + '.tmp'), false);
+    assert.equal(fs.readFileSync(file, 'utf8'), validAfterChunk);
+    assert.notEqual(before, validAfterChunk);
+
+    (fs as any).writeSync = () => {
+      throw new Error('ENOSPC');
+    };
+    for (let i = 0; i < 3; i++) assert.throws(() => l.save(), /ENOSPC/);
+    const afterFds = fs.existsSync(fdDir) ? fs.readdirSync(fdDir).length : -1;
+    assert.equal(afterFds - beforeFds, 0);
+    assert.equal(fs.existsSync(file + '.tmp'), false);
+    assert.equal(fs.readFileSync(file, 'utf8'), validAfterChunk);
+  } finally {
+    fs.writeSync = origWriteSync;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

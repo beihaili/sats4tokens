@@ -14,7 +14,7 @@ import { merchantsFromEnv, submitMerchant, merchantKey, relayCheckout, relayRail
 import { Gateway, loadSeed } from './gateway.ts';
 import { btcPrice, fiat, usdPerFiat, accountRate } from './price.ts';
 import { tiers, bonuses, currencies, accountPrincipal } from './shop-pricing.ts';
-import { KeyShop } from './keyshop.ts';
+import { KeyShop, PoolContendedError } from './keyshop.ts';
 import { Network } from './upstreams.ts';
 import { AutoTopups, checkNwc, checkSettings, openAutoOrder, publicAuto, type AutoTopup } from './autotopup.ts';
 import { payInvoice, walletInfo } from './nwc.ts';
@@ -76,6 +76,7 @@ export interface GatewayServerOptions {
   usdPerFiat?: (f?: string) => Promise<number>;
   accountRate?: (currency: string) => Promise<number>;
   intervals?: GatewayServerIntervals;
+  closeGraceMs?: number;
 }
 
 export interface GatewayServer {
@@ -293,6 +294,7 @@ function visitorIp(req: http.IncomingMessage): string {
 
 export async function createGatewayServer(options: GatewayServerOptions = {}): Promise<GatewayServer> {
   const env = options.env ?? process.env;
+  const closeGraceMs = options.closeGraceMs ?? CLOSE_GRACE_MS;
   const PORT = Number(env.PORT ?? 8090);
   const PID = env.EPAY_PID ?? '1001';
   const KEY = env.EPAY_KEY ?? '';
@@ -408,6 +410,13 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     return run;
   }
 
+  let poolQueue: Promise<unknown> = Promise.resolve();
+  function poolSerial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = poolQueue.then(fn, fn);
+    poolQueue = run.catch(() => {});
+    return run;
+  }
+
   let poolAlertAt = 0;
   async function poolLeft(): Promise<number | undefined> {
     if (!shop) return undefined;
@@ -419,6 +428,10 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       }
       return p.available - pendingMoney(ledger.data, Date.now());
     } catch (e) {
+      if (e instanceof PoolContendedError) {
+        console.warn(`key pool contended (pausing sales): ${e.message}`);
+        return 0;
+      }
       console.warn(`key pool unknown (selling anyway): ${(e as Error).message}`);
       return undefined;
     }
@@ -442,8 +455,10 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     esplora: new Esplora(PROOF.esplora),
     now: () => Date.now(),
     usdPerFiat: () => getUsdPerFiat(baseFiat()),
-    makeKey: (money, commit) => submitSerial(async () => {
-      if (!fits(money, money, undefined, await poolLeft())) return 'trial keys are paused right now: try again later';
+    makeKey: (money, commit) => poolSerial(async () => {
+      if (closed) return 'trial keys are paused right now: try again later';
+      const left = await raceAbort(poolLeft(), forceCloseCtrl.signal);
+      if (!fits(money, money, undefined, left)) return 'trial keys are paused right now: try again later';
       const order = makeKeyOrder(money, { fiat: baseFiat(), btcPrice: 0, now: Date.now(), ttlMs: TTL_MS });
       const claimsBefore = ledger.data.proof?.claims.length ?? 0;
       commit(order);
@@ -616,8 +631,9 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       if (e instanceof ClientAbortedError) throw e;
       return { kind: 'unavailable', error: 'Quote unavailable. Please try again.' };
     }
-    return submitSerial(async (): Promise<ShopOrderResult> => {
-      if (signal?.aborted) throw new ClientAbortedError();
+    const orderSignal = signal ?? forceCloseCtrl.signal;
+    return poolSerial(async (): Promise<ShopOrderResult> => {
+      if (orderSignal.aborted) throw new ClientAbortedError();
       if (autoStale()) return { kind: 'unavailable', error: 'auto top-up cancelled' };
       if (!isAuto && parent) {
         const existing = checkManualTopupSlot(parent, currency, amount);
@@ -625,8 +641,8 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       }
       const principal = accountPrincipal(amount, rate);
       const bonus = !isAuto && tiers.includes(amount) ? bonuses[amount] : legacyBonus[amount];
-      const left = await raceAbort(poolLeft(), signal);
-      if (signal?.aborted) throw new ClientAbortedError();
+      const left = await raceAbort(poolLeft(), orderSignal);
+      if (orderSignal.aborted) throw new ClientAbortedError();
       if (autoStale()) return { kind: 'unavailable', error: 'auto top-up cancelled' };
       if (!fits(amount, principal, bonus, left)) {
         return { kind: 'unavailable', error: 'This amount is currently unavailable. Try a smaller amount or retry later.' };
@@ -695,23 +711,41 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       return send(res, e.status, { kind: e.kind, error: e.error, left: visitors.left(ip, now) });
     };
     if (freeDesk.spent(now)) return spent();
+    if (signal?.aborted) throw new ClientAbortedError();
     if (!visitors.take(ip, now)) {
       return send(res, 429, {
         kind: 'limit', left: 0,
         error: `That's your ${cfg.perDay} free messages for today. Get a key to keep chatting (no account), or come back tomorrow.`,
       });
     }
+    const readyCtrl = new AbortController();
+    const onReadySignal = () => readyCtrl.abort();
+    const onReadyShutdown = () => readyCtrl.abort();
+    signal?.addEventListener('abort', onReadySignal, { once: true });
+    shutdownCtrl.signal.addEventListener('abort', onReadyShutdown, { once: true });
+    if (signal?.aborted || shutdownCtrl.signal.aborted) readyCtrl.abort();
     let key: string;
     try {
-      key = await freeDesk.ready(now);
+      key = await raceAbort(freeDesk.ready(now), readyCtrl.signal);
     } catch (e) {
       visitors.refund(ip, now);
+      if (e instanceof ClientAbortedError) {
+        if (closed) return send(res, 503, { kind: 'down', error: 'Server shutting down. Please retry.' });
+        throw e;
+      }
       console.log(`🆓 free chat: ${(e as Error).message}`);
       return send(res, 503, { kind: 'down', error: 'Free chat is unavailable right now. Try again in a minute.' });
+    } finally {
+      signal?.removeEventListener('abort', onReadySignal);
+      shutdownCtrl.signal.removeEventListener('abort', onReadyShutdown);
     }
     if (closed) {
       visitors.refund(ip, now);
       return send(res, 503, { kind: 'down', error: 'Server shutting down. Please retry.' });
+    }
+    if (signal?.aborted) {
+      visitors.refund(ip, now);
+      throw new ClientAbortedError();
     }
     const ctrl = new AbortController();
     activeSse.add(ctrl);
@@ -758,7 +792,9 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       res.writeHead(200, sseHeaders);
       try {
         for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
-      } catch {}
+      } catch (e) {
+        if (!ctrl.signal.aborted && !isClientAbortError(e, req, res)) console.error('freeChat stream:', e);
+      }
       const socket = res.socket;
       res.end(() => {
         if (closed && socket && !socket.destroyed) socket.destroySoon();
@@ -973,16 +1009,21 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         if (relayCheckout(o) || !bitcoin || o.sats < 330) return send(res, 400, { error: 'Bitcoin on-chain unavailable for this order' });
         try {
           await gw.serial(async () => {
+            if (signal?.aborted) throw new ClientAbortedError();
+            if (closed) throw new ShutdownAbortError();
             if (o.state !== 'PENDING' || Date.now() >= o.expiresAt) throw new Error('Order closed');
             if (o.bitcoin) return;
-            const address = await bitcoin.address();
+            const address = await raceAbort(bitcoin.address(), signal);
+            if (signal?.aborted) throw new ClientAbortedError();
+            if (closed) throw new ShutdownAbortError();
             if (Date.now() >= o.expiresAt || o.state !== 'PENDING') throw new Error('Order closed');
             o.bitcoin = { address, need: bitcoin.need, received: 0, confirmations: 0 };
             try { ledger.save(); }
             catch (e) { delete o.bitcoin; throw e; }
           });
           return send(res, 200, publicOrder(o));
-        } catch {
+        } catch (e) {
+          if (e instanceof ClientAbortedError || e instanceof ShutdownAbortError) throw e;
           return send(res, 503, { error: 'Could not issue a Bitcoin address. Refresh to check the order or retry.' });
         }
       }
@@ -1124,6 +1165,32 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     });
   }
 
+  const saveBackoff = new Map<string, { attempts: number; nextAt: number }>();
+  function saveOrderUpdate(o: Order, rollback: () => void, label: string): boolean {
+    try {
+      ledger.save();
+      saveBackoff.delete(o.id);
+      return true;
+    } catch (e) {
+      rollback();
+      const prev = saveBackoff.get(o.id)?.attempts ?? 0;
+      const delay = Math.min(30 * 2 ** prev, 30_000);
+      saveBackoff.set(o.id, { attempts: prev + 1, nextAt: Date.now() + delay });
+      console.warn(`${label}: ledger save failed: ${(e as Error).message}`);
+      return false;
+    }
+  }
+
+  function recordNotifyFailure(o: Order, err: string, prefix: string): void {
+    const label = `${prefix} ${o.kind ? o.id.slice(0, 10) + '…' : o.id}`;
+    const prevNotify = { ...o.notify };
+    o.notify.attempts++;
+    o.notify.nextAt = Date.now() + notifyBackoffMs(o.notify.attempts);
+    o.notify.lastError = err;
+    if (!saveOrderUpdate(o, () => { o.notify = prevNotify; }, label)) return;
+    console.warn(`${label}: failed (#${o.notify.attempts}): ${o.notify.lastError}`);
+  }
+
   async function notifyOnce(o: Order): Promise<void> {
     if (o.kind === 'key') return makeKeyOnce(o);
     if (o.kind === 'keytopup') return makeTopupOnce(o);
@@ -1134,8 +1201,9 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       const r = await fetch(u, { signal: AbortSignal.timeout(10_000), redirect: 'error' });
       const body = (await r.text()).trim();
       if (body === 'success') {
+        const prevNotify = { ...o.notify };
         o.notify = { ...o.notify, done: true, doneAt: Date.now(), lastError: undefined };
-        ledger.save();
+        if (!saveOrderUpdate(o, () => { o.notify = prevNotify; }, `📨 ${o.id} → merchant`)) return;
         console.log(`📨 ${o.id} → merchant: success`);
         return;
       }
@@ -1143,48 +1211,52 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     } catch (e) {
       err = (e as Error).message;
     }
-    o.notify.attempts++;
-    o.notify.nextAt = Date.now() + notifyBackoffMs(o.notify.attempts);
-    o.notify.lastError = err;
-    ledger.save();
-    console.warn(`📨 ${o.id} → merchant failed (#${o.notify.attempts}): ${err}`);
+    recordNotifyFailure(o, err, '📨');
   }
 
   async function makeKeyOnce(o: Order): Promise<void> {
+    let created: NonNullable<Order['apiKey']>;
     try {
       if (!shop) throw new Error('key shop not configured (NEWAPI_*)');
-      o.apiKey = await shop.createKey(o);
-      o.notify = { ...o.notify, done: true, doneAt: Date.now(), lastError: undefined };
-      ledger.save();
-      console.log(`🔑 ${o.id.slice(0, 10)}…: key created (new-api token #${o.apiKey.tokenId}, ${moneyLabel(o.money, o.fiat)})`);
+      created = await shop.createKey(o);
     } catch (e) {
-      o.notify.attempts++;
-      o.notify.nextAt = Date.now() + notifyBackoffMs(o.notify.attempts);
-      o.notify.lastError = (e as Error).message;
-      ledger.save();
-      console.warn(`🔑 ${o.id.slice(0, 10)}…: key failed (#${o.notify.attempts}): ${o.notify.lastError}`);
+      recordNotifyFailure(o, (e as Error).message, '🔑');
+      return;
     }
+    const prevApiKey = o.apiKey;
+    const prevNotify = { ...o.notify };
+    o.apiKey = created;
+    o.notify = { ...o.notify, done: true, doneAt: Date.now(), lastError: undefined };
+    const label = `🔑 ${o.id.slice(0, 10)}…`;
+    if (!saveOrderUpdate(o, () => { o.apiKey = prevApiKey; o.notify = prevNotify; }, `${label}: key created`)) return;
+    console.log(`${label}: key created (new-api token #${o.apiKey.tokenId}, ${moneyLabel(o.money, o.fiat)})`);
   }
 
   async function makeTopupOnce(o: Order): Promise<void> {
     const tp = o.topup!;
     if (topupBlocked(ledger.data, o)) return;
+    let applied: { remaining: number } | undefined;
     try {
       if (!shop) throw new Error('key shop not configured (NEWAPI_*)');
-      const r = await shop.topUp(o, () => ledger.save());
-      if (r) tp.applied = { at: Date.now(), remaining: r.remaining };
-      else tp.needsRefund = 'key no longer exists in new-api';
-      o.notify = { ...o.notify, done: true, doneAt: Date.now(), lastError: undefined };
-      ledger.save();
-      if (r) console.log(`🔋 ${o.id.slice(0, 10)}…: top-up added to token #${tp.tokenId} (${moneyLabel(o.money, o.fiat)}, now ${r.remaining.toFixed(2)})`);
-      else console.warn(`🔋 ${o.id.slice(0, 10)}…: token #${tp.tokenId} is gone — top-up paid but NOT applied, needs a refund`);
+      applied = await shop.topUp(o, () => ledger.save());
     } catch (e) {
-      o.notify.attempts++;
-      o.notify.nextAt = Date.now() + notifyBackoffMs(o.notify.attempts);
-      o.notify.lastError = (e as Error).message;
-      ledger.save();
-      console.warn(`🔋 ${o.id.slice(0, 10)}…: top-up failed (#${o.notify.attempts}): ${o.notify.lastError}`);
+      recordNotifyFailure(o, (e as Error).message, '🔋');
+      return;
     }
+    const prevApplied = tp.applied;
+    const prevNeedsRefund = tp.needsRefund;
+    const prevNotify = { ...o.notify };
+    if (applied) tp.applied = { at: Date.now(), remaining: applied.remaining };
+    else tp.needsRefund = 'key no longer exists in new-api';
+    o.notify = { ...o.notify, done: true, doneAt: Date.now(), lastError: undefined };
+    const label = `🔋 ${o.id.slice(0, 10)}…`;
+    if (!saveOrderUpdate(o, () => {
+      tp.applied = prevApplied;
+      tp.needsRefund = prevNeedsRefund;
+      o.notify = prevNotify;
+    }, `${label}: top-up applied`)) return;
+    if (applied) console.log(`${label}: top-up added to token #${tp.tokenId} (${moneyLabel(o.money, o.fiat)}, now ${applied.remaining.toFixed(2)})`);
+    else console.warn(`${label}: token #${tp.tokenId} is gone — top-up paid but NOT applied, needs a refund`);
   }
 
   let notifying = false;
@@ -1192,7 +1264,8 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (notifying) return;
     notifying = true;
     try {
-      for (const o of ledger.data.orders.filter((x) => dueForNotify(x, Date.now()))) {
+      const now = Date.now();
+      for (const o of ledger.data.orders.filter((x) => dueForNotify(x, now) && (saveBackoff.get(x.id)?.nextAt ?? 0) <= now)) {
         if (closed) return;
         await notifyOnce(o);
       }
@@ -1269,8 +1342,22 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
           try {
             await bitcoin.scan(ledger.data.orders, (order, receipt, late) => gw.serial(async () => {
               if (closed) return;
+              const prevBitcoin = order.bitcoin ? { ...order.bitcoin } : undefined;
+              const prevState = order.state;
+              const prevPaid = order.paid;
+              const prevNextAt = order.notify.nextAt;
+              const prevLastError = order.lastError;
               recordBitcoin(order, receipt, late, Date.now());
-              ledger.save();
+              try {
+                ledger.save();
+              } catch (e) {
+                order.bitcoin = prevBitcoin;
+                order.state = prevState;
+                order.paid = prevPaid;
+                order.notify.nextAt = prevNextAt;
+                order.lastError = prevLastError;
+                throw e;
+              }
             }));
           } catch {
             console.warn('Bitcoin wallet scan failed; retrying');
@@ -1291,8 +1378,9 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (shop) schedule(autoTopupMs, () => { track(auto.tick(), 'auto.tick'); });
     schedule(funnelFlushMs, () => funnel.flush());
     if (poolCheckMs > 0) {
-      track(poolLeft(), 'poolLeft');
-      schedule(poolCheckMs, () => { track(poolLeft(), 'poolLeft'); });
+      const checkPool = () => raceAbort(poolLeft(), forceCloseCtrl.signal).catch(() => {});
+      track(checkPool(), 'poolLeft');
+      schedule(poolCheckMs, () => { track(checkPool(), 'poolLeft'); });
     }
   }
 
@@ -1410,7 +1498,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         const graceTimer = setTimeout(() => {
           forceCloseCtrl.abort();
           server.closeAllConnections();
-        }, CLOSE_GRACE_MS);
+        }, closeGraceMs);
         graceTimer.unref();
         try {
           await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));

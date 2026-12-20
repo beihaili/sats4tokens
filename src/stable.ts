@@ -224,13 +224,23 @@ export class StableWatcher {
     const data = this.d.data();
     const now = this.d.now();
     let changed = false;
+    const rollback = new Map<Order, OrderSnapshot>();
     for (const o of data.orders) {
+      const snap = snapshotOrder(o);
       if (settleExpired(o, now)) {
+        rollback.set(o, snap);
         changed = true;
         this.d.log(`💵 ${short(o)}: expired part-paid, settled for ${o.paid!.amount} USD${o.stable!.hold ? ' — HELD for a human' : ''}`);
       }
     }
-    if (changed) this.d.save();
+    if (changed) {
+      try {
+        this.d.save();
+      } catch (e) {
+        restoreOrders(rollback);
+        throw e;
+      }
+    }
     for (const r of this.d.rails) await this.tickRail(r);
   }
 
@@ -262,6 +272,11 @@ export class StableWatcher {
     if (state.catchingUp) this.nextAt.delete(rail.id);
     else this.nextAt.set(rail.id, now + (quotes.some((x) => open(x.o, now)) ? (this.d.pollMs ?? 15_000) : (this.d.latePollMs ?? 120_000)));
     let changed = false;
+    const prevStable = data.stable ? structuredClone(data.stable) : undefined;
+    const rollback = new Map<Order, OrderSnapshot>();
+    const rememberOrder = (o: Order) => {
+      if (!rollback.has(o)) rollback.set(o, snapshotOrder(o));
+    };
     data.stable ??= { cursors: {}, unmatched: [] };
     if (state.cursor !== undefined && state.cursor !== data.stable.cursors[rail.id]) {
       data.stable.cursors[rail.id] = state.cursor;
@@ -276,6 +291,7 @@ export class StableWatcher {
         // shown on the checkout page ("seen, 3/19 confirmations"); nothing is counted yet
         const st2 = m && m.how !== 'extra' ? m.order.stable! : undefined;
         if (st2 && (st2.seen?.tx !== t.tx || st2.seen.confirmations !== t.confirmations)) {
+          rememberOrder(m!.order);
           st2.seen = { rail: rail.id, tx: t.tx, amount, confirmations: t.confirmations, need: t.need };
           changed = true;
         }
@@ -289,6 +305,7 @@ export class StableWatcher {
         this.d.log(`💵 ${rail.id}: ${amount} in ${t.tx} matches no order — kept as unmatched for a human`);
         continue;
       }
+      rememberOrder(m.order);
       const r = applyPayment(m.order, p, now);
       const o = m.order;
       this.d.log(
@@ -297,7 +314,29 @@ export class StableWatcher {
         : `💵 ${short(o)}: another ${amount} via ${rail.id} after it was paid — overpaid ${o.stable!.overpaid ?? '?'}, refund by hand`,
       );
     }
-    if (changed) this.d.save();
+    if (changed) {
+      try {
+        this.d.save();
+      } catch (e) {
+        data.stable = prevStable;
+        restoreOrders(rollback);
+        throw e;
+      }
+    }
+  }
+}
+
+type OrderSnapshot = { state: Order['state']; paid: Order['paid']; lastError: Order['lastError']; nextAt: number; stable: Order['stable'] };
+function snapshotOrder(o: Order): OrderSnapshot {
+  return { state: o.state, paid: o.paid, lastError: o.lastError, nextAt: o.notify.nextAt, stable: o.stable ? structuredClone(o.stable) : undefined };
+}
+function restoreOrders(snaps: Map<Order, OrderSnapshot>): void {
+  for (const [o, s] of snaps) {
+    o.state = s.state;
+    o.paid = s.paid;
+    o.lastError = s.lastError;
+    o.notify.nextAt = s.nextAt;
+    o.stable = s.stable;
   }
 }
 

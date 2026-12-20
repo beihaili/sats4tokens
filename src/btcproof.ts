@@ -348,7 +348,12 @@ export class ProofDesk {
     const data = this.d.data();
     if (!data.proof) {
       data.proof = { secret: randomBytes(32).toString('hex'), claims: [] };
-      this.d.save();
+      try {
+        this.d.save();
+      } catch (e) {
+        delete data.proof;
+        throw e;
+      }
     }
     return data.proof;
   }

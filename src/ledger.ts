@@ -148,12 +148,31 @@ export class Ledger {
   /** Durable write: tmp file + fsync + atomic rename. A crash leaves old or new, never half. */
   save(): void {
     const tmp = this.file + '.tmp';
+    const buf = Buffer.from(JSON.stringify(this.data, null, 2), 'utf8');
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const fd = fs.openSync(tmp, 'w', 0o600);
-    fs.writeSync(fd, JSON.stringify(this.data, null, 2));
-    fs.fsyncSync(fd);
-    fs.closeSync(fd);
-    fs.renameSync(tmp, this.file);
+    let closed = false;
+    let renamed = false;
+    try {
+      let offset = 0;
+      while (offset < buf.length) {
+        const n = fs.writeSync(fd, buf, offset, buf.length - offset);
+        if (!(n > 0)) throw new Error('short write saving ledger');
+        offset += n;
+      }
+      fs.fsyncSync(fd);
+      closed = true;
+      fs.closeSync(fd);
+      fs.renameSync(tmp, this.file);
+      renamed = true;
+    } finally {
+      if (!closed) {
+        try { fs.closeSync(fd); } catch {}
+      }
+      if (!renamed) {
+        try { fs.rmSync(tmp, { force: true }); } catch {}
+      }
+    }
   }
 
   order(id: string): Order | undefined {

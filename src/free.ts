@@ -140,8 +140,14 @@ export class FreeDesk {
       const day = utcDay(now);
       if (this.state().day !== day) {
         const { status } = await this.shop.resetFreeToken(this.token.id, this.cfg.budget, this.cfg.models);
+        const prevDay = this.state().day;
         this.state().day = day;
-        this.save();
+        try {
+          this.save();
+        } catch (e) {
+          this.state().day = prevDay;
+          throw e;
+        }
         this.log(`🆓 free chat: new day ${day}, budget ${this.cfg.budget}${status === 1 ? '' : ` (token status ${status}: off)`}`);
       }
       return this.token.key;

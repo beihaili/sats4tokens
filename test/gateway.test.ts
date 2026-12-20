@@ -80,3 +80,104 @@ test('Gateway.open: strict mode throws on unreachable mint, degraded mode starts
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Gateway rolls back beginSettle and finishSettle when write-ahead save() throws', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's4t-gw-wal-'));
+  const file = path.join(dir, 'ledger.json');
+  try {
+    const quotes = new Map<string, { state: 'UNPAID' | 'PAID' | 'ISSUED'; amount: number }>();
+    const signed = new Map<number, { id: string; amount: number; secret: string; C: string }>();
+    let quoteSeq = 0;
+    let completeMintCalls = 0;
+    let failCompleteOnce = false;
+    const fakeWallet = {
+      loadMint: async () => {},
+      getMintInfo: () => info([7, 9]),
+      createMintQuoteBolt11: async (amount: number) => {
+        const q = 'q' + ++quoteSeq;
+        quotes.set(q, { state: 'UNPAID', amount });
+        return { quote: q, request: 'lnbcrt' + q };
+      },
+      checkMintQuoteBolt11: async (q: string) => ({ quote: q, state: quotes.get(q)!.state }),
+      prepareMint: async (_m: string, amount: number, q: { quote: string }, _u: unknown, o: { counter: number }) => ({
+        quoteId: q.quote,
+        amount,
+        counter: o.counter,
+        outputData: [{ blindedMessage: { id: '00aa' } }],
+      }),
+      completeMint: async (p: { quoteId: string; amount: number; counter: number }) => {
+        completeMintCalls++;
+        if (signed.has(p.counter)) throw new Error('outputs already signed');
+        const proof = { id: '00aa', amount: p.amount, secret: `s-${p.counter}`, C: '02' + String(p.counter).padStart(64, '0') };
+        signed.set(p.counter, proof);
+        quotes.get(p.quoteId)!.state = 'ISSUED';
+        if (failCompleteOnce) {
+          failCompleteOnce = false;
+          throw new Error('crash after mint signed');
+        }
+        return [proof];
+      },
+      restore: async (counter: number, count: number) => ({
+        proofs: [...Array(count).keys()].map((i) => signed.get(counter + i)).filter(Boolean),
+      }),
+      on: { mintQuoteUpdates: async () => () => {} },
+    } as unknown as Wallet;
+
+    const l1 = new Ledger(file);
+    const a = makeKeyOrder('5', { fiat: 'eur', btcPrice: 100_000, now: Date.now(), ttlMs: 1_800_000 });
+    l1.data.orders.push(a);
+    l1.save();
+
+    let failNextSaves = 0;
+    const origSave = l1.save.bind(l1);
+    l1.save = () => {
+      if (failNextSaves > 0) {
+        failNextSaves--;
+        throw new Error('ENOSPC write-ahead');
+      }
+      origSave();
+    };
+
+    const gw1 = await Gateway.open(l1, 'https://mint.example', new Uint8Array(32), { createWallet: () => fakeWallet });
+    await gw1.ensureQuote(a.id);
+    quotes.get(a.quote!.id)!.state = 'PAID';
+
+    failNextSaves = 2;
+    await gw1.tick();
+    assert.equal(a.state, 'PENDING');
+    assert.equal(a.settle, undefined);
+    assert.equal(l1.data.nextCounter, 1);
+    assert.equal(completeMintCalls, 0);
+
+    (gw1 as any).lastQuoteCheck = 0;
+    (gw1 as any).nextPoll.set(a.id, 0);
+    await gw1.tick();
+    assert.equal(a.state, 'PENDING');
+    assert.equal(completeMintCalls, 0);
+
+    failCompleteOnce = true;
+    (gw1 as any).lastQuoteCheck = 0;
+    (gw1 as any).nextPoll.set(a.id, 0);
+    await gw1.tick();
+    assert.equal(completeMintCalls, 1);
+    assert.equal(new Ledger(file).order(a.id)!.state, 'SETTLING');
+
+    const l2 = new Ledger(file);
+    const gw2 = await Gateway.open(l2, 'https://mint.example', new Uint8Array(32), { createWallet: () => fakeWallet });
+    await gw2.tick();
+    assert.equal(l2.order(a.id)!.state, 'PAID');
+    assert.equal(gw2.balance(), a.sats);
+
+    const b = makeKeyOrder('7', { fiat: 'eur', btcPrice: 100_000, now: Date.now(), ttlMs: 1_800_000 });
+    l2.data.orders.push(b);
+    l2.save();
+    await gw2.ensureQuote(b.id);
+    quotes.get(b.quote!.id)!.state = 'PAID';
+    (gw2 as any).lastQuoteCheck = 0;
+    await gw2.tick();
+    assert.equal(l2.order(b.id)!.state, 'PAID');
+    assert.equal(gw2.balance(), a.sats + b.sats);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

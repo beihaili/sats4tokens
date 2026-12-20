@@ -185,6 +185,61 @@ export class Gateway {
     return sats(deserializeProofs(this.ledger.data.proofs));
   }
 
+  private saveExpired(order: Order): void {
+    const prev = order.state;
+    order.state = 'EXPIRED';
+    try {
+      this.ledger.save();
+    } catch (e) {
+      order.state = prev;
+      throw e;
+    }
+  }
+
+  private saveSettleBegin(
+    order: Order,
+    s: Omit<NonNullable<Order['settle']>, 'counter' | 'startedAt'>,
+    now: number,
+    rawToken?: string,
+  ): void {
+    const prevCounter = this.ledger.data.nextCounter;
+    const prevState = order.state;
+    const prevSettle = order.settle;
+    const prevLastError = order.lastError;
+    const prevTokenHash = order.tokenHash;
+    beginSettle(this.ledger.data, order, s, now);
+    if (rawToken) order.tokenHash = tokenFingerprint(rawToken);
+    try {
+      this.ledger.save(); // ← write-ahead: the counter range is durable BEFORE the mint signs
+    } catch (e) {
+      this.ledger.data.nextCounter = prevCounter;
+      order.state = prevState;
+      order.settle = prevSettle;
+      order.lastError = prevLastError;
+      order.tokenHash = prevTokenHash;
+      throw e;
+    }
+  }
+
+  private saveSettleFinish(order: Order, proofs: string[], satsAmount: number, now: number): void {
+    const prevProofsLen = this.ledger.data.proofs.length;
+    const prevState = order.state;
+    const prevPaid = order.paid;
+    const prevNextAt = order.notify.nextAt;
+    const prevToken = order.settle?.token;
+    finishSettle(this.ledger.data, order, proofs, satsAmount, now);
+    try {
+      this.ledger.save();
+    } catch (e) {
+      this.ledger.data.proofs.length = prevProofsLen;
+      order.state = prevState;
+      order.paid = prevPaid;
+      order.notify.nextAt = prevNextAt;
+      if (order.settle && prevToken !== undefined) order.settle.token = prevToken;
+      throw e;
+    }
+  }
+
   // ---------------------------------------------------------------- lightning
 
   /**
@@ -200,7 +255,12 @@ export class Gateway {
       this.requireMintReady();
       const q = await this.wallet.createMintQuoteBolt11(order.sats, `order ${order.id}`);
       order.quote = { id: q.quote, request: q.request };
-      this.ledger.save();
+      try {
+        this.ledger.save();
+      } catch (e) {
+        order.quote = undefined;
+        throw e;
+      }
       return order;
     });
   }
@@ -208,18 +268,14 @@ export class Gateway {
   /** Poll one PENDING order's quote; mint if it has been paid. */
   private async pollQuote(order: Order): Promise<void> {
     if (!order.quote) {
-      if (order.state === 'PENDING' && Date.now() > order.expiresAt) {
-        order.state = 'EXPIRED';
-        this.ledger.save();
-      }
+      if (order.state === 'PENDING' && Date.now() > order.expiresAt) this.saveExpired(order);
       return;
     }
     const q = await this.wallet.checkMintQuoteBolt11(order.quote.id);
     if (q.state === MintQuoteState.PAID) return this.mintForOrder(order, this.ledger.data.nextCounter, true);
     if (q.state === MintQuoteState.ISSUED) throw new Error('quote ISSUED but order not settled — needs a human');
     if (order.state === 'PENDING' && Date.now() > order.expiresAt) {
-      order.state = 'EXPIRED'; // still polled for a day: a late invoice payment is still credited
-      this.ledger.save();
+      this.saveExpired(order); // still polled for a day: a late invoice payment is still credited
     }
   }
 
@@ -235,14 +291,12 @@ export class Gateway {
     });
     if (fresh) {
       const keysetId = preview.outputData[0].blindedMessage.id;
-      beginSettle(this.ledger.data, order, { via: 'lightning', keysetId, count: preview.outputData.length }, Date.now());
-      this.ledger.save(); // ← write-ahead: the counter range is durable BEFORE the mint signs
+      this.saveSettleBegin(order, { via: 'lightning', keysetId, count: preview.outputData.length }, Date.now());
       crashPoint('after-writeahead');
     }
     const proofs = await this.wallet.completeMint(preview);
     crashPoint('after-mint'); // the mint signed, we haven't stored the proofs: worst moment to die
-    finishSettle(this.ledger.data, order, serializeProofs(proofs), sats(proofs), Date.now());
-    this.ledger.save();
+    this.saveSettleFinish(order, serializeProofs(proofs), sats(proofs), Date.now());
     console.log(`⚡ ${order.id} paid via lightning: ${sats(proofs)} sat`);
   }
 
@@ -297,15 +351,12 @@ export class Gateway {
     const outs = preview.keepOutputs ?? [];
     if (fresh) {
       const keysetId = outs[0].blindedMessage.id;
-      beginSettle(this.ledger.data, order, { via: 'cashu', keysetId, count: outs.length, token: raw }, Date.now());
-      if (raw) order.tokenHash = tokenFingerprint(raw);
-      this.ledger.save(); // ← write-ahead
+      this.saveSettleBegin(order, { via: 'cashu', keysetId, count: outs.length, token: raw }, Date.now(), raw);
       crashPoint('after-writeahead');
     }
     const { keep } = await this.wallet.completeSwap(preview);
     crashPoint('after-mint');
-    finishSettle(this.ledger.data, order, serializeProofs(keep), sats(keep), Date.now());
-    this.ledger.save();
+    this.saveSettleFinish(order, serializeProofs(keep), sats(keep), Date.now());
     console.log(`🥜 ${order.id} paid via cashu: ${sats(keep)} sat (fee ${preview.fees.toNumber()})`);
   }
 
@@ -328,22 +379,41 @@ export class Gateway {
     console.log(`🔁 recover ${order.id} (${s.via}, counters ${s.counter}..${s.counter + s.count - 1}):`, facts, '→', action);
     switch (action) {
       case 'finish':
-        finishSettle(this.ledger.data, order, serializeProofs(proofs), sats(proofs), Date.now());
-        this.ledger.save();
+        this.saveSettleFinish(order, serializeProofs(proofs), sats(proofs), Date.now());
         return;
       case 'retry':
         if (s.via === 'lightning') return this.mintForOrder(order, s.counter, false);
         return this.swapForOrder(order, token!, s.counter, false);
-      case 'abort':
+      case 'abort': {
+        const prevState = order.state;
+        const prevSettle = order.settle;
+        const prevTokenHash = order.tokenHash;
+        const prevLastError = order.lastError;
         abortSettle(order, 'token was spent somewhere else');
-        this.ledger.save();
+        try {
+          this.ledger.save();
+        } catch (e) {
+          order.state = prevState;
+          order.settle = prevSettle;
+          order.tokenHash = prevTokenHash;
+          order.lastError = prevLastError;
+          throw e;
+        }
         return;
+      }
       case 'wait':
         return;
-      case 'conflict':
+      case 'conflict': {
+        const prevLastError = order.lastError;
         order.lastError = `CONFLICT: ${JSON.stringify(facts)} — needs a human`;
-        this.ledger.save();
+        try {
+          this.ledger.save();
+        } catch (e) {
+          order.lastError = prevLastError;
+          throw e;
+        }
         throw new Error(`order ${order.id}: ${order.lastError}`);
+      }
     }
   }
 
@@ -369,8 +439,7 @@ export class Gateway {
       for (const o of this.ledger.data.orders) {
         // no invoice → nothing to ask the mint; expire even if the mint is temporarily unavailable
         if (o.state === 'PENDING' && !o.quote && now > o.expiresAt) {
-          o.state = 'EXPIRED';
-          this.ledger.save();
+          this.saveExpired(o);
         }
       }
       if (!this.mintReady) {
@@ -478,8 +547,14 @@ export class Gateway {
       fs.mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `withdraw-${Date.now()}.txt`);
       fs.writeFileSync(file, token + '\n', { mode: 0o600 });
+      const prevProofs = this.ledger.data.proofs;
       this.ledger.data.proofs = [];
-      this.ledger.save();
+      try {
+        this.ledger.save();
+      } catch (e) {
+        this.ledger.data.proofs = prevProofs;
+        throw e;
+      }
       return { file, sats: sats(proofs) };
     });
   }

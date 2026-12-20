@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { aliasesOf, KeyShop } from '../src/keyshop.ts';
+import { aliasesOf, KeyShop, PoolContendedError } from '../src/keyshop.ts';
 import { makeKeyOrder, makeTopupOrder } from '../src/ledger.ts';
 
 test('aliasesOf: hides suffixed names only when the base model is listed too', () => {
@@ -106,6 +106,49 @@ test('KeyShop.pool() does not cache or return a stale snapshot when createKey() 
     assert.equal(p2.owed, 15);
     assert.equal(p2.available, 5);
     assert.equal((await shop.pool()).available, 5);
+
+    shop.poolCache = undefined;
+    let scans = 0;
+    const multiShop = new KeyShop(apiUrl, '1', 'pat');
+    const armScanGate = () => {
+      holdScan = true;
+      scanEnteredP = new Promise<void>((r) => { scanEntered = r; });
+    };
+    armScanGate();
+    const multiPoolP = multiShop.pool();
+    for (let i = 0; i < 6; i++) {
+      await scanEnteredP;
+      scans++;
+      const o = makeKeyOrder('1', { fiat: 'eur', btcPrice: 100_000, now: Date.now(), ttlMs: 60_000 });
+      o.state = 'PAID';
+      await multiShop.createKey(o);
+      if (i < 5) armScanGate();
+      else holdScan = false;
+      releaseScan();
+    }
+    const pMulti = await multiPoolP;
+    assert.equal(scans, 6);
+    assert.equal(pMulti.owed, 21);
+    assert.equal(pMulti.available, -1);
+
+    let loopScans = 0;
+    const stuckShop = new KeyShop(apiUrl, '1', 'pat');
+    armScanGate();
+    const stuckPoolP = stuckShop.pool();
+    let settled = false;
+    stuckPoolP.then(() => { settled = true; }, () => { settled = true; });
+    for (let i = 0; i < 40 && !settled; i++) {
+      await Promise.race([scanEnteredP, stuckPoolP.catch(() => {})]);
+      if (settled) break;
+      loopScans++;
+      (stuckShop as any).invalidatePool();
+      armScanGate();
+      releaseScan();
+    }
+    holdScan = false;
+    releaseScan();
+    await assert.rejects(() => stuckPoolP, (err: unknown) => err instanceof PoolContendedError);
+    assert.equal(loopScans, 32);
   } finally {
     mock.closeAllConnections();
     await new Promise<void>((r) => mock.close(() => r()));
