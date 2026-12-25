@@ -25,6 +25,12 @@ import { railsFromEnv } from './chain.ts';
 import { StableWatcher, publicStable, quoteStable } from './stable.ts';
 import { ProofDesk, Esplora, ClaimError, proofFromEnv } from './btcproof.ts';
 import { FreeDesk, VisitorCounts, freeFromEnv, trimMessages, freeError } from './free.ts';
+import {
+  PresenceStore,
+  MAX_PRESENCE_PAYLOAD_BYTES,
+  isAllowedPresenceOrigin,
+  sanitizeVisitorId,
+} from './presence.ts';
 
 export type GatewayLike = Pick<
   Gateway,
@@ -332,6 +338,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
   const gw: GatewayLike =
     options.gateway ?? (await Gateway.open(ledger, MINT_URL, loadSeed(DATA_DIR, env), { allowDegraded: MINT_ALLOW_DEGRADED }));
   const funnel = new Funnel(path.join(DATA_DIR, 'funnel.json'));
+  const presence = new PresenceStore();
   const PROOF = proofFromEnv(env);
 
   const timers: NodeJS.Timeout[] = [];
@@ -960,6 +967,35 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       const ref = (b.page === 'claim' ? 'proof-' : '') + cleanRef(b.ref);
       if (!/bot|crawl|spider|preview|headless/i.test(req.headers['user-agent'] ?? '')) funnel.hit(ref, b.first === true, Date.now());
       return send(res, 204, '');
+    }
+
+    if (p === '/api/presence') {
+      if (req.method === 'GET') {
+        return send(res, 200, { ok: true, ...presence.snapshot(null) });
+      }
+      if (req.method !== 'POST') {
+        return send(res, 405, { ok: false, error: 'GET or POST only' });
+      }
+      if (!isAllowedPresenceOrigin(req.headers)) {
+        return send(res, 403, { ok: false, error: 'forbidden origin' });
+      }
+      const clHeader = req.headers['content-length'];
+      if (clHeader !== undefined) {
+        const declared = Number(Array.isArray(clHeader) ? clHeader[0] : clHeader);
+        if (Number.isFinite(declared) && declared > MAX_PRESENCE_PAYLOAD_BYTES) {
+          return send(res, 413, { ok: false, error: 'payload too large' });
+        }
+      }
+      const parsed = await parseJsonBody(req, bodyOpts(signal));
+      if (!parsed.ok) return send(res, parsed.status, { ok: false, error: parsed.error });
+      if (Buffer.byteLength(JSON.stringify(parsed.value)) > MAX_PRESENCE_PAYLOAD_BYTES) {
+        return send(res, 413, { ok: false, error: 'payload too large' });
+      }
+      const id = sanitizeVisitorId(parsed.value.id);
+      if (!id) return send(res, 400, { ok: false, error: 'invalid visitor id' });
+      const leaving = parsed.value.leaving === true;
+      const snap = presence.touch({ id, station: parsed.value.station, leaving });
+      return send(res, 200, { ok: true, ...snap });
     }
 
     if (p === '/api/network') {

@@ -45,8 +45,10 @@ let byId = new Map();
 let quote = null; // /api/shop?currency=… for the selected currency
 let acctFiat = 'eur'; // the currency model prices and key credit are in
 let table = { sync() {} };
+let dataListener = null;
 
-export async function mountHome({ ref }) {
+export async function mountHome({ ref, onData } = {}) {
+  dataListener = onData ?? null;
   const curSelect = $('#buy-currency');
   const allowed = [...curSelect.options].map((o) => o.value);
   state.currency = preferredCurrency(allowed);
@@ -79,11 +81,21 @@ export async function mountHome({ ref }) {
     for (const id of defaults) if (byId.has(id)) state.picked.add(id);
     if (!state.picked.size && models[0]) state.picked.add(models[0].model);
     table = await renderModels($('#models'), { data, pick: { picked: state.picked, onChange: () => changed() } });
+    dataListener?.({ models, shop: data.shop, quote });
   } else {
     $('#picks').replaceChildren(el('p', { className: 'hint', textContent: 'The model list is not available right now — every key still works with all models.' }));
   }
   changed();
   await loadQuote();
+  return {
+    pickModel(id) {
+      if (!id || !byId.has(id)) return false;
+      state.picked.add(id);
+      table.sync();
+      changed();
+      return true;
+    },
+  };
 }
 
 /** Something in step 1 changed: redraw everything that depends on the picked models. */
@@ -154,6 +166,7 @@ async function loadQuote() {
   }
   renderAmounts();
   renderSummary();
+  if (quote) dataListener?.({ models, shop: quote, quote });
 }
 
 /** Account-currency credit an amount puts on the key: paid × rate, plus its bonus. */

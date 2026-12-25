@@ -118,6 +118,17 @@ and first visits per UTC day and `ref` (from `?ref=` in the link, kept in the br
 is counted for the same channel; `POST /api/buy` also takes `ref`). No IP, no cookie, nothing per person. Requests with
 a bot-like user agent are ignored.
 
+### `GET /api/presence` & `POST /api/presence`
+
+Zero-DB, zero-PII, in-memory live presence for the `/buy` showcase (`45s` TTL, bounded to `1,500` active entries,
+`cache-control: no-store`).
+
+- `GET /api/presence` → `{ "ok": true, "onlineCount": 2, "visitors": [...], "ttlMs": 45000 }`.
+- `POST /api/presence` (strict same-origin, max 512-byte JSON body): `{ "id": "s4t_...", "station": 0..3 | "claude"|"openai"|"gemini"|"deepseek", "leaving"?: true }`.
+  Returns `{ ok: true, onlineCount, visitors, ttlMs }` where the caller is `key: "self"` (`self: true`) and up to 9
+  active peers appear with one-way hashed opaque keys (`p_*`, never raw visitor IDs) and their current vendor station.
+  `leaving: true` removes the session immediately on `pagehide`. Cross-origin requests get `403`.
+
 ### Trial keys for bitcoin holders (optional)
 
 Off unless the operator sets `PROOF_SNAPSHOT_HEIGHT` (see [self-hosting](self-hosting.md#trial-keys-for-bitcoin-holders-optional)).

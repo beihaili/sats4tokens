@@ -19,7 +19,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Sats4Tokens: pay from €1 in bitcoin, get a capped API key, use any model">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/style.css?v=20261203">
+  <link rel="stylesheet" href="/style.css?v=20261224">
 </head>
 <body class="home">
   <main class="checkout">
@@ -36,17 +36,180 @@
     </header>
 
     <section class="hero">
-      <h1>Claude Code on sats, <span id="off">~60%</span> below list price.</h1>
-      <p class="lede">Pay with Lightning or Cashu, get an API key for Claude, GPT, DeepSeek and more. No signup, no email, no KYC.</p>
+      <div class="hero-copy">
+        <div class="hero-eyebrow">
+          <span class="s4t-pulse" aria-hidden="true"></span>
+          <span><strong id="hero-presence-n">1</strong> <span id="hero-presence-w">builder browsing</span> · Lightning &amp; Cashu · No KYC</span>
+        </div>
+        <h1>Claude Code on sats, <span id="off">~60%</span> below list price.</h1>
+        <p class="lede">Pay with Lightning or Cashu, get an API key for Claude, GPT, DeepSeek and more. No signup, no email, no KYC.</p>
+        <div class="hero-cta-row">
+          <a class="start" href="#s1">Get a key ↓</a>
+          <button id="hero-play-btn" type="button" class="arcade-cta-btn">⚡ Play Sats-to-Tokens (20s)</button>
+          <a class="hero-cmp-link" href="#compare">Compare vs ppq.ai ↓</a>
+        </div>
+      </div>
       <!-- the price tag: filled from /api/compare; the struck list price draws its line once on load.
            Only the maker's list price here; other resellers appear in the comparison table further down. -->
       <div id="tag" class="pricetag" hidden>
         <p class="pt-model"><b id="tag-model">Claude Opus</b>, per 1M output tokens</p>
         <div class="pt-row">
-          <div class="pt was"><s id="tag-list"></s><span>Anthropic list</span></div>
+          <div class="pt was"><s id="tag-list"></s><span id="tag-maker">Anthropic list</span></div>
           <div class="pt now"><b id="tag-ours"></b><span>Sats4Tokens</span></div>
         </div>
+        <p id="tag-sats" class="pt-sats" hidden></p>
       </div>
+
+      <!-- Interactive Pixel Sats-to-Tokens Vending Machine, Live Presence Floor & Vendor Plaques -->
+      <div class="s4t-showcase" aria-label="Interactive Sats-to-Tokens vending machine and model rate explorer">
+        <div class="s4t-bar">
+          <div class="s4t-bar-left">
+            <span class="s4t-machine-title">⚡ SATS-TO-TOKENS MACHINE</span>
+            <span class="s4t-presence-pill" id="s4t-presence-pill" aria-live="polite">
+              <i class="s4t-pulse" aria-hidden="true"></i>
+              <strong id="s4t-presence-count">1</strong> <span id="s4t-presence-word">builder browsing</span>
+            </span>
+          </div>
+          <div class="s4t-bar-actions">
+            <button id="s4t-zap-btn" type="button" class="s4t-btn s4t-btn-zap">⚡ Zap 1,000 sats</button>
+            <button id="s4t-play-btn" type="button" class="s4t-btn s4t-btn-play">▶ Play 20s Arcade</button>
+          </div>
+        </div>
+
+        <div id="s4t-stage" class="s4t-stage">
+          <div id="s4t-hud" class="s4t-hud" hidden>
+            <div class="s4t-hud-stats">
+              <span id="hud-wave" class="s4t-hud-wave" data-wave="1">W1 MEMPOOL</span>
+              <span class="s4t-hud-pill">TIME <strong id="hud-time">20.0s</strong></span>
+              <span class="s4t-hud-pill">SCORE <strong id="hud-score">0</strong></span>
+              <span class="s4t-hud-pill">COMBO <strong id="hud-combo">×1</strong></span>
+              <span class="s4t-hud-pill">MINTED <strong id="hud-tokens">0.0M</strong></span>
+              <span id="hud-shield" class="s4t-hud-shield" hidden>⚡ NO-KYC SHIELD 3.5s</span>
+            </div>
+            <button id="s4t-exit-btn" type="button" class="s4t-hud-exit">Exit</button>
+          </div>
+
+          <canvas id="s4t-canvas" tabindex="0" aria-label="Interactive Sats-to-Tokens machine and arcade floor"></canvas>
+
+          <div class="s4t-floor-hint" aria-hidden="true">Click a booth or ⚡ Zap to fire sats · Golden YOU moves live</div>
+          <div id="s4t-controls-hint" class="s4t-controls-hint" hidden>Move: ← → / Mouse / Drag · Catch ⚡🥜 &amp; AI Chips · Dodge KYC / $20/mo / 429</div>
+        </div>
+
+        <!-- 8-bit Cypherpunk Savings Receipt (shown after a 20s arcade run; fun simulator only) -->
+        <div id="s4t-receipt" class="s4t-receipt" role="region" aria-label="Arcade savings receipt" hidden>
+          <div class="s4t-rcpt-head">
+            <span class="s4t-rcpt-brand">SATS4TOKENS // 8-BIT SAVINGS RECEIPT</span>
+            <span id="rcpt-rank" class="s4t-rcpt-rank">LIGHTNING WIZARD</span>
+          </div>
+          <p class="s4t-rcpt-notice">PLAY-MODE SAVINGS SIMULATOR · NOT A REAL API KEY OR PAYMENT</p>
+          <div class="s4t-rcpt-grid">
+            <dl class="s4t-rcpt-col">
+              <div><dt>Run score</dt><dd id="rcpt-score">0 pts</dd></div>
+              <div><dt>Tokens caught</dt><dd id="rcpt-tokens">0.00M tokens</dd></div>
+              <div><dt>Chip mix</dt><dd id="rcpt-mix">Claude 0 · GPT 0 · Gemini 0 · DeepSeek 0</dd></div>
+              <div><dt>KYC / Email</dt><dd>0 docs · 0 emails</dd></div>
+            </dl>
+            <dl class="s4t-rcpt-col">
+              <div><dt>Model makers' list</dt><dd id="rcpt-list">$0.00</dd></div>
+              <div><dt>ppq.ai public rate</dt><dd id="rcpt-ppq">$0.00</dd></div>
+              <div><dt>Sats4Tokens rate</dt><dd id="rcpt-ours" class="s4t-rcpt-ours">$0.00</dd></div>
+              <div class="s4t-rcpt-save-row"><dt>Verdict</dt><dd id="rcpt-saved" class="s4t-rcpt-save">SAVED —</dd></div>
+            </dl>
+          </div>
+          <p id="rcpt-basis" class="s4t-rcpt-basis"></p>
+          <div class="s4t-rcpt-actions">
+            <button id="s4t-replay-btn" type="button" class="s4t-btn s4t-btn-play">⚡ Play Again</button>
+            <button id="s4t-receipt-buy-btn" type="button" class="s4t-btn s4t-btn-zap">🔑 Get a Real Key Below ↓</button>
+            <button id="s4t-receipt-close-btn" type="button" class="s4t-btn s4t-btn-ghost">Dismiss</button>
+          </div>
+        </div>
+
+        <!-- High-recognition AI vendor plaques (inline vector SVG, zero external CDN) -->
+        <div class="s4t-plaques" role="group" aria-label="AI model vendors">
+          <button type="button" class="s4t-plaque is-active" data-vendor="claude" data-station="0" aria-pressed="true">
+            <span class="s4t-plaque-icon" style="--v-col:#d97757" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+                <g stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                  <line x1="14" y1="3" x2="14" y2="25"/>
+                  <line x1="3" y1="14" x2="25" y2="14"/>
+                  <line x1="6.2" y1="6.2" x2="21.8" y2="21.8"/>
+                  <line x1="21.8" y1="6.2" x2="6.2" y2="21.8"/>
+                </g>
+                <circle cx="14" cy="14" r="3" fill="currentColor"/>
+              </svg>
+            </span>
+            <span class="s4t-plaque-body">
+              <span class="s4t-plaque-top"><b>Anthropic</b><em class="s4t-plaque-badge">Live API</em></span>
+              <span class="s4t-plaque-model">Claude Opus 5.5</span>
+              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">Loading…</span><span class="s4t-plaque-sats"></span></span>
+            </span>
+          </button>
+
+          <button type="button" class="s4t-plaque" data-vendor="openai" data-station="1" aria-pressed="false">
+            <span class="s4t-plaque-icon" style="--v-col:#10a37f" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+                <g stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                  <polygon points="14,3.5 22.8,8.6 22.8,19.4 14,24.5 5.2,19.4 5.2,8.6"/>
+                  <polygon points="14,8.6 18.8,11.4 18.8,16.6 14,19.4 9.2,16.6 9.2,11.4"/>
+                  <line x1="14" y1="3.5" x2="14" y2="8.6"/>
+                  <line x1="22.8" y1="8.6" x2="18.8" y2="11.4"/>
+                  <line x1="22.8" y1="19.4" x2="18.8" y2="16.6"/>
+                  <line x1="14" y1="24.5" x2="14" y2="19.4"/>
+                  <line x1="5.2" y1="19.4" x2="9.2" y2="16.6"/>
+                  <line x1="5.2" y1="8.6" x2="9.2" y2="11.4"/>
+                </g>
+              </svg>
+            </span>
+            <span class="s4t-plaque-body">
+              <span class="s4t-plaque-top"><b>OpenAI</b><em class="s4t-plaque-badge">Live API</em></span>
+              <span class="s4t-plaque-model">GPT-6.1 Sol</span>
+              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">Loading…</span><span class="s4t-plaque-sats"></span></span>
+            </span>
+          </button>
+
+          <button type="button" class="s4t-plaque" data-vendor="gemini" data-station="2" aria-pressed="false">
+            <span class="s4t-plaque-icon" style="--v-col:#4285f4" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="24" height="24" fill="currentColor">
+                <path d="M14 2.5C15.1 9.1 18.9 12.9 25.5 14C18.9 15.1 15.1 18.9 14 25.5C12.9 18.9 9.1 15.1 2.5 14C9.1 12.9 12.9 9.1 14 2.5Z"/>
+              </svg>
+            </span>
+            <span class="s4t-plaque-body">
+              <span class="s4t-plaque-top"><b>Google</b><em class="s4t-plaque-badge">Live API</em></span>
+              <span class="s4t-plaque-model">Gemini</span>
+              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">Loading…</span><span class="s4t-plaque-sats"></span></span>
+            </span>
+          </button>
+
+          <button type="button" class="s4t-plaque" data-vendor="deepseek" data-station="3" aria-pressed="false">
+            <span class="s4t-plaque-icon" style="--v-col:#4d6bfe" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="24" height="24" fill="currentColor">
+                <path d="M3.5 15.6C3.5 10.6 7.9 7.2 13.7 7.2C17.4 7.2 20.1 8.8 21.5 11.4C22.6 10.2 23.7 9.4 25.2 9.1C24.7 11.2 24.1 12.7 23.1 14C24.2 15.1 24.8 16.4 25.2 18C23.5 17.7 22.3 17.1 21.3 16.1C19.8 18.7 16.8 20.5 12.8 20.5C7.6 20.5 3.5 18.6 3.5 15.6Z"/>
+                <circle cx="9.6" cy="13.2" r="1.5" fill="#fff"/>
+              </svg>
+            </span>
+            <span class="s4t-plaque-body">
+              <span class="s4t-plaque-top"><b>DeepSeek</b><em class="s4t-plaque-badge">Live API</em></span>
+              <span class="s4t-plaque-model">DeepSeek Flash</span>
+              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">Loading…</span><span class="s4t-plaque-sats"></span></span>
+            </span>
+          </button>
+        </div>
+
+        <!-- Live Sats-per-1M-Token Breakdown Bar (syncs with vendor plaques & #compare table) -->
+        <div class="s4t-breakdown" id="s4t-breakdown" aria-live="polite">
+          <div class="s4t-bd-main">
+            <span id="s4t-bd-vendor" class="s4t-bd-vendor" style="--v-col:#d97757">Anthropic</span>
+            <code id="s4t-bd-model" class="s4t-bd-model">claude-opus-5-5</code>
+            <span id="s4t-bd-rates" class="s4t-bd-rates">Loading live sats/1M breakdown…</span>
+            <span id="s4t-bd-savings" class="s4t-bd-savings" hidden></span>
+          </div>
+          <div class="s4t-bd-actions">
+            <button id="s4t-pick-active" type="button" class="s4t-bd-btn">Pick in Step 1 ↓</button>
+            <a class="s4t-bd-link" href="#compare">Compare table ↓</a>
+          </div>
+        </div>
+      </div>
+
       <!-- the whole purchase at a glance; each step below has a default, so a buyer can pay right away -->
       <nav class="flow" aria-label="How buying works">
         <a href="#s1"><i>1</i><b>Pick models</b><span>see prices</span></a>
@@ -54,7 +217,6 @@
         <a href="#s3"><i>3</i><b>Choose your app</b><span>Claude Code, Codex …</span></a>
         <a href="#s4"><i>4</i><b>Pay &amp; paste</b><span>key in seconds</span></a>
       </nav>
-      <a class="start" href="#s1">Get a key ↓</a>
     </section>
 
     <section id="s1" class="step">
@@ -159,7 +321,8 @@
     <button id="bar-btn" type="button" class="primary">Pay →</button>
   </div>
   <script type="module">
-    import { mountHome } from '/home.js?v=20261203';
+    import { mountHome } from '/home.js?v=20261224';
+    import { mountArcade } from '/arcade.js?v=20261224';
     const $ = (s) => document.querySelector(s);
     // funnel: which post brought this visitor (?ref=x, kept for this browser's later purchases), one beacon per load
     let ref = new URLSearchParams(location.search).get('ref') || '';
@@ -173,8 +336,18 @@
     // the chat at / already counted this visit when the visitor came from there
     const fromUs = (() => { try { return new URL(document.referrer).origin === location.origin; } catch { return false; } })();
     if (!fromUs) fetch('/api/hit', { method: 'POST', body: JSON.stringify({ ref, first }), keepalive: true }).catch(() => {});
+
+    let homeCtrl = null;
+    const arcade = mountArcade({
+      onSelectModel: (modelId) => {
+        homeCtrl?.pickModel?.(modelId);
+      },
+    });
     void showCompare();
-    void mountHome({ ref });
+    mountHome({
+      ref,
+      onData: ({ models, shop }) => arcade.setModels(models, shop),
+    }).then((ctrl) => { homeCtrl = ctrl; });
 
     // price check: ours live (EUR → USD at today's rate) next to list price and ppq.ai, both checked by hand
     async function showCompare() {
@@ -194,6 +367,10 @@
       $('#ppq-link').href = c.sources.ppq;
       $('#compare tbody').replaceChildren(...c.rows.map((x) => {
         const tr = document.createElement('tr');
+        tr.dataset.model = x.model;
+        tr.dataset.name = x.name;
+        tr.tabIndex = 0;
+        tr.className = 'cmp-row';
         tr.innerHTML = `<td class="name"></td><td></td><td></td><td class="ours"><b></b><span class="off"></span></td>`;
         const td = tr.querySelectorAll('td');
         td[0].textContent = x.name.replace(/^Claude /, '');
@@ -202,12 +379,16 @@
         td[2].textContent = pair(x.ppq);
         td[3].querySelector('b').textContent = pair(x.ours);
         td[3].querySelector('.off').textContent = `−${x.off}%`;
+        tr.addEventListener('mouseenter', () => arcade.highlightCompareRow(x, 'hover'));
+        tr.addEventListener('focus', () => arcade.highlightCompareRow(x, 'hover'));
+        tr.addEventListener('click', () => arcade.highlightCompareRow(x, 'click'));
         return tr;
       }));
-      $('#cmp-note').innerHTML = `USD per 1M input / output tokens. List price = the model maker's own API price; ppq.ai = their public
+      $('#cmp-note').innerHTML = `USD per 1M input / output tokens. Hover or click any row to inspect its sats/1M breakdown above. List price = the model maker's own API price; ppq.ai = their public
         pricing page; both checked ${c.checked}. Ours are live, converted from EUR at today's rate. Why cheaper? We buy capacity from
         several upstream providers and route every call to one that works (<a href="/network">see where your requests go</a>).`;
       $('#compare').hidden = false;
+      arcade.setCompare(c);
     }
   </script>
 </body>

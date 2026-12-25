@@ -167,6 +167,7 @@ Server/ops details (live deployment, server paths, tunnel, EUR settings) are in 
   The "why" copy computes its numbers from the routes (busiest provider, models with a cross-provider fallback).
   The 4th stats tile shows real requests in the last 24 h, or (when 0 / not live) the cross-provider fallback count.
   Local preview: `../gallery/mock-server.mjs` serves `/api/network` from `/tmp/upstreams.json` with fake calls.
+- **Live presence & homepage showcase** (2026-12-24, `src/presence.ts`, `web/arcade.js`): `GET/POST /api/presence` is a zero-DB, zero-PII, bounded (`1,500` entries) in-memory presence store with a `45s` TTL and strict same-origin `POST` checks (`isAllowedPresenceOrigin`); peers are exposed only under one-way hashed keys (`p_*`) and station indices (`-1` floor, `0..3` Anthropic/OpenAI/Google/DeepSeek). `web/arcade.js` renders the pixel-art Sats-to-Tokens vending showcase, golden `YOU` + real peer avatars, 20-second catch-and-dodge arcade simulator with an 8-bit savings receipt, and bidirectional vendor plaque / `/api/compare` sats-per-1M-token sync on `web/index.html`.
 - `README.md` — public overview (no secrets, no tunnel URLs).
 - `src/cli.ts` — operator CLI (`balance`, `withdraw`); goes through HTTP so it never races the server's ledger.
 - `src/price.ts` — fiat→BTC spot price (CoinGecko → Coinbase → mempool.space fallback, 60s cache, reuses a
