@@ -1,0 +1,24 @@
+User-agent: OAI-SearchBot
+User-agent: PerplexityBot
+User-agent: Claude-SearchBot
+User-agent: Googlebot
+User-agent: GPTBot
+User-agent: ClaudeBot
+Allow: /
+Allow: /pricing
+Allow: /api/catalog$
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /pay/
+Disallow: /api/
+
+User-agent: *
+Allow: /
+Allow: /pricing
+Allow: /api/catalog$
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /pay/
+Disallow: /api/
+
+Sitemap: https://sats4tokens.com/sitemap.xml

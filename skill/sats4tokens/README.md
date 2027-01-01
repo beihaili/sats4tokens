@@ -23,7 +23,7 @@ OpenClaw passes env only to the host process: a sandboxed agent doesn't get the 
 |---|---|---|
 | `S4T_KEY` | `ANTHROPIC_AUTH_TOKEN` | the key to top up (only keys sold by the shop work) |
 | `S4T_BASE_URL` | `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` | API root the key runs on, for `balance` |
-| `S4T_SHOP` | `https://sats4tokens.bhbtc.xyz` | the shop |
+| `S4T_SHOP` | `https://sats4tokens.com` | the shop |
 | `S4T_WALLET` | `manual` | `manual` (prints the invoice for you to pay), `cashu-skill`, `nutshell` |
 | `S4T_CASHU_SKILL_DIR` | `~/cashu-skill` | checkout of [cashubtc/cashu-skill](https://github.com/cashubtc/cashu-skill) |
 | `S4T_PAY` | `lightning` | `lightning` works from any mint; `cashu` sends a token, only if your wallet is on the shop's mint |

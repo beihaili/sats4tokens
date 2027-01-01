@@ -23,8 +23,12 @@ const MIN_SHARE = 0.5; // rule 2: a transfer to the only waiting order must brin
 
 const pow10 = (n: number) => 10n ** BigInt(n);
 /** Smallest units → micro-USD (6 decimals), so rails with different decimals add up. */
-export const toMicro = (units: string | bigint, decimals: number): bigint =>
-  decimals >= 6 ? BigInt(units) / pow10(decimals - 6) : BigInt(units) * pow10(6 - decimals);
+export const toMicro = (units: string | bigint, decimals: number): bigint => {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
+    throw new Error(`Invalid token decimals: ${decimals}`);
+  }
+  return decimals >= 6 ? BigInt(units) / pow10(decimals - 6) : BigInt(units) * pow10(6 - decimals);
+};
 /** micro-USD → "5.42" (cents), or more digits when it isn't whole cents ("5.419"). */
 export function usd(micro: bigint): string {
   const neg = micro < 0n;
@@ -36,8 +40,19 @@ export function usd(micro: bigint): string {
 
 /** money (FIAT) × rate, rounded up to the cent, in micro-USD. */
 export function stableMicro(money: string, usdPerFiat: number): bigint {
+  const clean = typeof money === 'string' ? money.trim() : '';
+  const m = Number(clean);
+  if (!/^\d+(?:\.\d+)?$/.test(clean) || !Number.isFinite(m) || m <= 0 || !Number.isFinite(usdPerFiat) || usdPerFiat <= 0) {
+    throw new Error('Invalid stablecoin amount');
+  }
+  const rawCents = m * usdPerFiat * 100;
+  if (!Number.isFinite(rawCents) || rawCents > Number.MAX_SAFE_INTEGER) {
+    throw new Error('Stablecoin amount overflow');
+  }
   // toFixed: 5 × 1.1 is 5.500000000000001 in floating point, which must not round up to 5.51
-  return BigInt(Math.ceil(Number((Number(money) * usdPerFiat * 100).toFixed(6)))) * 10_000n;
+  const cents = Math.ceil(Number(rawCents.toFixed(6)));
+  if (!Number.isSafeInteger(cents) || cents < 1) throw new Error('Invalid stablecoin amount');
+  return BigInt(cents) * 10_000n;
 }
 
 /** Still taking payments on its quotes: open, or expired less than `lateMs` ago (PENDING past expiry included). */
@@ -61,13 +76,28 @@ export function quoteStable(data: LedgerData, o: Order, rail: Rail, usdPerFiat: 
   const have = o.stable?.quotes.find((q) => q.rail === rail.id);
   if (have) return have;
   if (!open(o, now)) throw new Error(o.state === 'PENDING' ? 'order expired' : `order is ${o.state.toLowerCase()}`);
-  o.stable ??= { usdPerFiat, quotes: [], payments: [] };
+  const effectiveRate = o.stable?.usdPerFiat ?? usdPerFiat;
+  if (!Number.isFinite(effectiveRate) || effectiveRate <= 0) throw new Error('invalid exchange rate');
+  o.stable ??= { usdPerFiat: effectiveRate, quotes: [], payments: [] };
   const taken = new Set<bigint>();
   for (const x of data.orders) {
     if (x === o || !waiting(x, now, lateMs)) continue;
+    const hasRailQuote = (x.stable?.quotes ?? []).some((q) => q.rail === rail.id);
     for (const q of x.stable?.quotes ?? []) if (q.rail === rail.id) taken.add(toMicro(q.units, q.decimals));
+    if (hasRailQuote && x.stable?.payments.length) {
+      const rem = due(x) - received(x);
+      if (rem > 0n) taken.add(rem);
+    }
   }
   let micro = stableMicro(o.money, o.stable.usdPerFiat);
+  // Avoid +$0.01 double-rounding only when USD -> baseFiat -> USD reconverts at the same FX rate within float epsilon.
+  if (o.purchase?.currency === 'usd' && /^\d+(\.\d{1,2})?$/.test(o.purchase.amount)) {
+    const rawUsd = Number(o.money) * o.stable.usdPerFiat;
+    const expectedUsd = Number(o.purchase.amount);
+    if (Math.abs(rawUsd - expectedUsd) <= 1e-4) {
+      micro = stableMicro(o.purchase.amount, 1);
+    }
+  }
   while (taken.has(micro)) micro += 10_000n;
   const units = rail.decimals >= 6 ? micro * pow10(rail.decimals - 6) : micro / pow10(6 - rail.decimals);
   const q: StableQuote = { rail: rail.id, amount: usd(micro), units: units.toString(), decimals: rail.decimals, address: rail.address, at: now };
@@ -254,9 +284,11 @@ export class StableWatcher {
     const st = this.status.get(rail.id)!;
     const since = Math.min(...quotes.map((x) => x.q.at)) - SKEW_MS;
     const state: ScanState = { cursor: data.stable?.cursors[rail.id] };
+    const dustUnits = rail.decimals >= 6 ? DUST_MICRO * pow10(rail.decimals - 6) : DUST_MICRO / pow10(6 - rail.decimals);
+    const minUnits = dustUnits > 0n ? dustUnits : 1n;
     let transfers: Transfer[];
     try {
-      transfers = await this.scanners.get(rail.id)!.scan(since, state, counted(data), now);
+      transfers = await this.scanners.get(rail.id)!.scan(since, state, counted(data), now, minUnits);
     } catch (e) {
       st.failures++;
       st.lastError = (e as Error).message;

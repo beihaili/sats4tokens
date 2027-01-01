@@ -228,12 +228,19 @@ export function challengeFor(secret: string, address: string, expiresAt: number,
   return `${label} for ${address} nonce ${nonce} expires ${exp}`;
 }
 
+function safeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
 /** Was `message` issued by us for `address` and is it still valid? */
 export function checkChallenge(secret: string, address: string, message: string, now: number, label?: string): string | undefined {
   const m = message.match(/ expires (\d{4}-\d\d-\d\dT\d\d:\d\dZ)$/);
   if (!m) return 'this is not the message we gave you: ask for a new one';
   const exp = Date.parse(m[1]);
-  if (challengeFor(secret, address, exp, label) !== message) return 'this is not the message we gave you: ask for a new one';
+  if (!Number.isFinite(exp)) return 'this is not the message we gave you: ask for a new one';
+  if (!safeStringEqual(challengeFor(secret, address, exp, label), message)) return 'this is not the message we gave you: ask for a new one';
   if (exp < now) return 'the message expired: ask for a new one';
   return undefined;
 }

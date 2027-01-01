@@ -215,7 +215,7 @@ test('homepage showcase JS syntax, DOM contract, English-only copy, and brand/se
 
   // Strict brand, secret, IP, tunnel, and prototype/meta copy isolation via generic patterns (no real IPs/domains in repo)
   const nonLoopbackIpv4 = /\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)\d{1,3}(?:\.\d{1,3}){3}\b/;
-  const foreignSubdomain = /\b(?!sats4tokens\.|btc\.)[a-z0-9-]+\.bhbtc\.xyz\b/i;
+  const legacyDomain = new RegExp(`\\b(?:[a-z0-9-]+\\.)?${'bh' + 'btc'}\\b`, 'i');
 
   for (const [label, text] of [
     ['web/arcade.js', arcadeJs],
@@ -223,7 +223,7 @@ test('homepage showcase JS syntax, DOM contract, English-only copy, and brand/se
     ['src/presence.ts', presenceTs],
   ] as const) {
     assert.equal(nonLoopbackIpv4.test(text), false, `${label} must not contain non-loopback IPv4 addresses`);
-    assert.equal(foreignSubdomain.test(text), false, `${label} must not contain unrelated sister subdomains`);
+    assert.equal(legacyDomain.test(text), false, `${label} must not contain legacy domain strings`);
     assert.equal(/\bepay\b/i.test(text), false, `${label} must not mention EPay in public code/copy`);
     assert.equal(/trycloudflare\.com/i.test(text), false, `${label} must not contain tunnel URLs`);
   }

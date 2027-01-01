@@ -1,9 +1,8 @@
 # App & Model Setup Guide (English)
 
-> **Language:** **English** · [中文版 (Chinese)](apps.zh.md)  
-> **Interactive web version:** Open `/guide` (English) or `/guide/zh` (中文) on your deployment to prefill your API key locally and copy live model configs with one click.
+> **Interactive web version:** Open `/guide` on your deployment to prefill your API key locally and copy live model configs with one click.
 
-One prepaid API key works across every model on the gateway — no account, no KYC, no separate vendor keys. Examples below use the neutral default domain `https://relayups.example`; replace it with your deployment's `PUBLIC_DOMAIN` / `API_BASE_URL` (shown on your `/pay/…` key page).
+One prepaid API key works across every model on the gateway — no account, no KYC, no separate vendor keys. Examples below use `https://sats4tokens.com` (self-hosted deployments use their own domain, shown on the `/pay/…` key page).
 
 ---
 
@@ -11,10 +10,10 @@ One prepaid API key works across every model on the gateway — no account, no K
 
 | Model family | Supported clients today | Base URL |
 |---|---|---|
-| **Claude** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) | **All apps & SDKs** — Claude Code (CLI / IDE extension), Claude Desktop, Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Anthropic & OpenAI SDKs, and curl. Standard model names, no client restriction. | `https://relayups.example` (**NO `/v1`** for Anthropic `/v1/messages`) or `https://relayups.example/v1` (**WITH `/v1`** for OpenAI-compatible apps) |
-| **GPT** (`gpt-6.3-astra`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`, etc.) | **Codex CLI** & **Codex Desktop** (`wire_api = "responses"`) only. Third-party apps & raw SDKs/curl are not yet supported on current GPT routes — general-API GPT routes are planned next. | `https://relayups.example/v1` (**WITH `/v1`**) |
-| **DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3** | **All apps & SDKs** — Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl. No client restriction. | `https://relayups.example/v1` (**WITH `/v1`**) |
-| **Images** (`gpt-image-2`, `grok-imagine-image`) | OpenAI Images API (`/v1/images/generations`, `/v1/images/edits`). | `https://relayups.example/v1` (**WITH `/v1`**) |
+| **Claude** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) | **All apps & SDKs** — Claude Code (CLI / IDE extension), Claude Desktop, Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Anthropic & OpenAI SDKs, and curl. Standard model names, no client restriction. | `https://sats4tokens.com` (**NO `/v1`** for Anthropic `/v1/messages`) or `https://sats4tokens.com/v1` (**WITH `/v1`** for OpenAI-compatible apps) |
+| **GPT** (`gpt-6.3-astra`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`, etc.) | **Codex CLI** & **Codex Desktop** (`wire_api = "responses"`) only. Third-party apps & raw SDKs/curl are not yet supported on current GPT routes — general-API GPT routes are planned next. | `https://sats4tokens.com/v1` (**WITH `/v1`**) |
+| **DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3** | **All apps & SDKs** — Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl. No client restriction. | `https://sats4tokens.com/v1` (**WITH `/v1`**) |
+| **Images** (`gpt-image-2`, `grok-imagine-image`) | OpenAI Images API (`/v1/images/generations`, `/v1/images/edits`). | `https://sats4tokens.com/v1` (**WITH `/v1`**) |
 
 Never paste a specific endpoint path (like `/v1/responses` or `/v1/chat/completions`) into a **Base URL** field.
 
@@ -22,7 +21,7 @@ Never paste a specific endpoint path (like `/v1/responses` or `/v1/chat/completi
 
 ## 2. Claude Desktop (GUI App)
 
-**All active Claude models** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) work out-of-the-box in Claude Desktop (Chat / Code / Cowork) using standard model names and root URL `https://relayups.example` (**no `/v1`**).
+**All active Claude models** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, etc.) work out-of-the-box in Claude Desktop (Chat / Code / Cowork) using standard model names and root URL `https://sats4tokens.com` (**no `/v1`**).
 
 **Important distinction:** Claude Desktop (the GUI app with Chat / Code / Cowork) and Claude Code (the terminal CLI) use **separate** configs. In CC Switch, **Claude Desktop** and terminal **Claude** are two distinct sidebar tabs and do not share providers.
 
@@ -31,8 +30,8 @@ Never paste a specific endpoint path (like `/v1/responses` or `/v1/chat/completi
 1. Install [Claude Desktop](https://claude.ai/download) and [CC Switch](https://ccswitch.io/) (v4.0.48+).
 2. Open CC Switch and select **Claude Desktop** in the left sidebar (desktop icon — not terminal *Claude*).
 3. Click **Add Provider** and enter:
-   - **Provider name:** `RelayUPS` (or any label you recognize)
-   - **Base URL:** `https://relayups.example` (**no `/v1`**)
+   - **Provider name:** `Sats4Tokens` (or any label you recognize)
+   - **Base URL:** `https://sats4tokens.com` (**no `/v1`**)
    - **API Key:** your `sk-…` key
    - **Models:** `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` (use live model IDs from `/buy#s1`)
 4. Do **not** append `[1m]` to model names — standard IDs use CC Switch **Direct** mode so CC Switch does not need to stay running in the background.
@@ -48,7 +47,7 @@ Never paste a specific endpoint path (like `/v1/responses` or `/v1/chat/completi
 
 1. In Claude Desktop's menu bar, go to **Help → Troubleshooting → Enable Developer Mode**.
 2. Open **Developer → Configure Third-Party Inference**.
-3. Enter Base URL `https://relayups.example` (no `/v1`) and your `sk-…` API key.
+3. Enter Base URL `https://sats4tokens.com` (no `/v1`) and your `sk-…` API key.
 4. Save, then fully quit (`⌘Q` / system tray Quit) and relaunch Claude Desktop.
 
 ---
@@ -64,7 +63,7 @@ npm install -g @anthropic-ai/claude-code
 ### Quick start (macOS / Linux — Bash / Zsh)
 
 ```sh
-export ANTHROPIC_BASE_URL="https://relayups.example"
+export ANTHROPIC_BASE_URL="https://sats4tokens.com"
 export ANTHROPIC_AUTH_TOKEN="sk-your-key"
 export ANTHROPIC_MODEL="claude-sonnet-5-5"
 export ANTHROPIC_DEFAULT_SONNET_MODEL="claude-sonnet-5-5"
@@ -77,7 +76,7 @@ claude
 ### Quick start (Windows PowerShell)
 
 ```powershell
-$env:ANTHROPIC_BASE_URL = 'https://relayups.example'
+$env:ANTHROPIC_BASE_URL = 'https://sats4tokens.com'
 $env:ANTHROPIC_AUTH_TOKEN = 'sk-your-key'
 $env:ANTHROPIC_MODEL = 'claude-sonnet-5-5'
 $env:ANTHROPIC_DEFAULT_SONNET_MODEL = 'claude-sonnet-5-5'
@@ -92,7 +91,7 @@ claude
 ```json
 {
   "env": {
-    "ANTHROPIC_BASE_URL": "https://relayups.example",
+    "ANTHROPIC_BASE_URL": "https://sats4tokens.com",
     "ANTHROPIC_AUTH_TOKEN": "sk-your-key",
     "ANTHROPIC_MODEL": "claude-sonnet-5-5",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",
@@ -117,29 +116,29 @@ Codex requires `wire_api = "responses"` and a Base URL **ending with `/v1`**.
 ### `~/.codex/config.toml`
 
 ```toml
-model_provider = "relayups"
+model_provider = "sats4tokens"
 model = "gpt-6-astra"
 review_model = "gpt-6-astra"
 model_reasoning_effort = "high"
 disable_response_storage = true
 
-[model_providers.relayups]
-name = "RelayUPS"
-base_url = "https://relayups.example/v1"
-env_key = "RELAYUPS_API_KEY"
+[model_providers.sats4tokens]
+name = "Sats4Tokens"
+base_url = "https://sats4tokens.com/v1"
+env_key = "SATS4TOKENS_API_KEY"
 wire_api = "responses"
 ```
 
 Then run:
 
 ```sh
-export RELAYUPS_API_KEY="sk-your-key"
-codex -c model_provider=relayups -m gpt-6-astra
+export SATS4TOKENS_API_KEY="sk-your-key"
+codex -c model_provider=sats4tokens -m gpt-6-astra
 ```
 
 ### CC Switch (`Codex` tab)
 
-- **Base URL:** `https://relayups.example/v1` (must include `/v1`)
+- **Base URL:** `https://sats4tokens.com/v1` (must include `/v1`)
 - **API Format:** `OpenAI Responses`
 - **Default Model:** `gpt-6-astra` (or `gpt-6.1-sol`)
 - **Needs Local Routing:** `Off`
@@ -167,19 +166,19 @@ Choose **OpenAI Compatible** as the provider type (avoid built-in presets with h
 
 ```text
 Provider Type: OpenAI Compatible
-Base URL:      https://relayups.example/v1
+Base URL:      https://sats4tokens.com/v1
 API Key:       sk-your-key
 Model:         deepseek-flash  # or claude-sonnet-5-5, claude-opus-5-5, gemini-4-carbon, glm-5.4, grok-4.7
 ```
 
-*(Apps with native Anthropic support such as Cline, Roo Code, Chatbox, and Cherry Studio can also select **Anthropic** with Base URL `https://relayups.example` — **no `/v1`** — for Claude models.)*
+*(Apps with native Anthropic support such as Cline, Roo Code, Chatbox, and Cherry Studio can also select **Anthropic** with Base URL `https://sats4tokens.com` — **no `/v1`** — for Claude models.)*
 
 ### curl (instant smoke tests)
 
 OpenAI Chat Completions (`/v1/chat/completions`):
 
 ```sh
-curl https://relayups.example/v1/chat/completions \
+curl https://sats4tokens.com/v1/chat/completions \
   -H "Authorization: Bearer sk-your-key" \
   -H "Content-Type: application/json" \
   -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"Reply OK only"}],"max_tokens":32}'
@@ -188,11 +187,49 @@ curl https://relayups.example/v1/chat/completions \
 Anthropic Messages API (`/v1/messages`, root URL without `/v1`):
 
 ```sh
-curl https://relayups.example/v1/messages \
+curl https://sats4tokens.com/v1/messages \
   -H "x-api-key: sk-your-key" \
   -H "anthropic-version: 2023-06-01" \
   -H "Content-Type: application/json" \
   -d '{"model":"claude-sonnet-5-5","max_tokens":64,"messages":[{"role":"user","content":"Reply OK only"}]}'
+```
+
+### Python (`anthropic` SDK — NO `/v1`)
+
+```python
+import anthropic
+
+client = anthropic.Anthropic(
+    base_url="https://sats4tokens.com",
+    api_key="sk-your-key",
+    timeout=120.0,
+)
+
+msg = client.messages.create(
+    model="claude-sonnet-5-5",
+    max_tokens=1024,
+    system=[{"type": "text", "text": "Be concise.", "cache_control": {"type": "ephemeral"}}],
+    messages=[{"role": "user", "content": "Reply OK only"}],
+)
+print(msg.content[0].text)
+```
+
+### TypeScript / Node.js (`@anthropic-ai/sdk` — NO `/v1`)
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({
+  baseURL: "https://sats4tokens.com",
+  apiKey: "sk-your-key",
+});
+
+const msg = await client.messages.create({
+  model: "claude-sonnet-5-5",
+  max_tokens: 1024,
+  messages: [{ role: "user", content: "Reply OK only" }],
+});
+console.log(msg.content[0]);
 ```
 
 ### Python (`openai` SDK)
@@ -201,7 +238,7 @@ curl https://relayups.example/v1/messages \
 from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://relayups.example/v1",
+    base_url="https://sats4tokens.com/v1",
     api_key="sk-your-key",
     timeout=120.0,
 )
@@ -219,7 +256,7 @@ print(res.choices[0].message.content)
 import OpenAI from "openai";
 
 const client = new OpenAI({
-  baseURL: "https://relayups.example/v1",
+  baseURL: "https://sats4tokens.com/v1",
   apiKey: "sk-your-key",
   timeout: 120_000,
 });
@@ -233,6 +270,27 @@ console.log(res.choices[0].message.content);
 
 > **Reasoning model tip:** For `deepseek-v4-pro` / `grok-4.7` and other reasoning models, set client timeouts to `>= 120s` so long thinking chains don't time out.
 
+### Raw cURL / x402 Autonomous Key Provisioning & Payment Headers
+
+Provision a $1 key directly over HTTP with zero browser:
+
+```sh
+# 1. Create a $1 order (returns {"id":"CK..."})
+curl -s -X POST https://sats4tokens.com/api/buy \
+  -H "Content-Type: application/json" \
+  -d '{"money":"1","currency":"usd"}'
+
+# 2. Pay with Cashu ecash (or POST /invoice for Lightning BOLT11, /stable for USDC/USDT)
+curl -s -X POST https://sats4tokens.com/api/order/CK_ORDER_ID/token \
+  -H "Content-Type: application/json" \
+  -d '{"token":"cashuB..."}'
+
+# 3. Poll until apiKey is ready, then call /v1/chat/completions or /v1/messages
+curl -s https://sats4tokens.com/api/order/CK_ORDER_ID
+```
+
+For standard pay-per-request agent headers (`HTTP 402` x402 `PAYMENT-REQUIRED` / `PAYMENT-SIGNATURE` and NUT-24 `X-Cashu`), open `/playground` to inspect the full wire walkthrough offline.
+
 ---
 
 ## 6. CC Switch (Multi-App & Priority-2 Failover UPS)
@@ -241,14 +299,14 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
 
 ```json
 {
-  "name": "RelayUPS UPS (Eco ~50% Off)",
+  "name": "Sats4Tokens Backup",
   "category": "claude",
   "priority": 2,
   "role": "failover",
   "failoverOn": [429, 500, 502, 503, 529],
   "settingsConfig": {
     "env": {
-      "ANTHROPIC_BASE_URL": "https://relayups.example",
+      "ANTHROPIC_BASE_URL": "https://sats4tokens.com",
       "ANTHROPIC_AUTH_TOKEN": "sk-your-key",
       "ANTHROPIC_MODEL": "claude-sonnet-5-5",
       "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-5-5",
@@ -267,20 +325,20 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
 
 1. Export your key in `~/.zshrc` or `~/.bashrc`:
    ```sh
-   export RELAYUPS_API_KEY="sk-your-key"
+   export SATS4TOKENS_API_KEY="sk-your-key"
    ```
 2. Save `~/.config/opencode/opencode.json`:
    ```json
    {
      "$schema": "https://opencode.ai/config.json",
-     "model": "relayups/claude-sonnet-5-5",
+     "model": "sats4tokens/claude-sonnet-5-5",
      "provider": {
-       "relayups": {
+       "sats4tokens": {
          "npm": "@ai-sdk/openai-compatible",
-         "name": "RelayUPS",
+         "name": "Sats4Tokens",
          "options": {
-           "baseURL": "https://relayups.example/v1",
-           "apiKey": "{env:RELAYUPS_API_KEY}"
+           "baseURL": "https://sats4tokens.com/v1",
+           "apiKey": "{env:SATS4TOKENS_API_KEY}"
          },
          "models": {
            "claude-sonnet-5-5": { "name": "claude-sonnet-5-5" },
@@ -306,7 +364,7 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
 
 1. Put your key in `~/.openclaw/.env`:
    ```env
-   RELAYUPS_API_KEY=sk-your-key
+   SATS4TOKENS_API_KEY=sk-your-key
    ```
 2. Merge into `~/.openclaw/openclaw.json`:
    ```json
@@ -314,10 +372,10 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
      "agents": {
        "defaults": {
          "model": {
-           "primary": "relayups/claude-sonnet-5-5",
+           "primary": "sats4tokens/claude-sonnet-5-5",
            "fallbacks": [
-             "relayups/deepseek-flash",
-             "relayups/gemini-4-carbon"
+             "sats4tokens/deepseek-flash",
+             "sats4tokens/gemini-4-carbon"
            ]
          }
        }
@@ -325,9 +383,9 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
      "models": {
        "mode": "merge",
        "providers": {
-         "relayups": {
-           "baseUrl": "https://relayups.example/v1",
-           "apiKey": "${RELAYUPS_API_KEY}",
+         "sats4tokens": {
+           "baseUrl": "https://sats4tokens.com/v1",
+           "apiKey": "${SATS4TOKENS_API_KEY}",
            "api": "openai-completions",
            "models": [
              { "id": "claude-sonnet-5-5", "name": "claude-sonnet-5-5", "input": ["text", "image"], "contextWindow": 200000 },
@@ -350,9 +408,9 @@ Keep your primary subscription at Priority 1 and add your never-expiring prepaid
 
 Use **Claude 5.5** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`), **DeepSeek V4.1** (`deepseek-v4.1-flash-1214`, `deepseek-flash`, `deepseek-v4-pro`), **Gemini 4** (`gemini-4-carbon`, `gemini-4-neon`), **GLM 5.4** (`glm-5.4`), **Qwen 3.8** (`qwen3.8-max`), **Grok 4.7** (`grok-4.7`), or **MiniMax M3** (`minimax-m3`) out-of-the-box in all third-party apps today (only GPT routes currently require official Codex clients until general-API GPT routes launch):
 
-- **Cursor:** `Settings → Models → OpenAI API Key` → paste key → toggle **Override OpenAI Base URL** ON → `https://relayups.example/v1` → add model IDs (`claude-sonnet-5-5`, `claude-opus-5-5`, `deepseek-v4-pro`, `gemini-4-carbon`, `grok-4.7`) under **Add Custom Model**.
-- **Cline / Roo Code:** Choose `OpenAI Compatible` (Base URL `https://relayups.example/v1`) for Claude 5.5, DeepSeek, Gemini, GLM, Qwen, Grok, or MiniMax — or choose `Anthropic` with Base URL `https://relayups.example` (**no `/v1`**) for native Claude `/v1/messages`.
-- **Chatbox / Cherry Studio / Open WebUI:** Add a custom `OpenAI Compatible` provider with `https://relayups.example/v1` and your key (or an `Anthropic` provider with `https://relayups.example`, no `/v1`, for Claude), then pick `claude-sonnet-5-5`, `claude-opus-5-5`, DeepSeek, Gemini, GLM, Qwen, Grok, or MiniMax.
+- **Cursor:** `Settings → Models → OpenAI API Key` → paste key → toggle **Override OpenAI Base URL** ON → `https://sats4tokens.com/v1` → add model IDs (`claude-sonnet-5-5`, `claude-opus-5-5`, `deepseek-v4-pro`, `gemini-4-carbon`, `grok-4.7`) under **Add Custom Model**.
+- **Cline / Roo Code:** Choose `OpenAI Compatible` (Base URL `https://sats4tokens.com/v1`) for Claude 5.5, DeepSeek, Gemini, GLM, Qwen, Grok, or MiniMax — or choose `Anthropic` with Base URL `https://sats4tokens.com` (**no `/v1`**) for native Claude `/v1/messages`.
+- **Chatbox / Cherry Studio / Open WebUI:** Add a custom `OpenAI Compatible` provider with `https://sats4tokens.com/v1` and your key (or an `Anthropic` provider with `https://sats4tokens.com`, no `/v1`, for Claude), then pick `claude-sonnet-5-5`, `claude-opus-5-5`, DeepSeek, Gemini, GLM, Qwen, Grok, or MiniMax.
 
 ---
 
@@ -361,7 +419,7 @@ Use **Claude 5.5** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, 
 Image models (`gpt-image-2`, `grok-imagine-image`) only work via the **Images API** — do not send them to `/v1/chat/completions`:
 
 ```sh
-curl https://relayups.example/v1/images/generations \
+curl https://sats4tokens.com/v1/images/generations \
   -H "Authorization: Bearer sk-your-key" \
   -H "Content-Type: application/json" \
   -d '{"model":"gpt-image-2","prompt":"A minimalist orange bitcoin icon on a dark background","size":"1024x1024","quality":"low","n":1}'
@@ -376,7 +434,7 @@ curl https://relayups.example/v1/images/generations \
 | `403` / client rejected when calling GPT from Cursor, Cline, Chatbox, Python SDK, or curl | Current GPT routes (`gpt-6.3-astra`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`) accept **Codex CLI / Codex Desktop** (`wire_api = "responses"`) only (general-API GPT routes planned next). Use **Claude 5.5** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, or MiniMax M3 in third-party apps & SDKs today. |
 | `401 Invalid API Key` / `Unauthorized` | Check for stray spaces in the key. On Claude/Anthropic clients, remove any trailing `/v1` from `ANTHROPIC_BASE_URL` (otherwise requests hit `/v1/v1/messages`). |
 | `403 Insufficient quota` on a key that still has credit | In Claude Code, set `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096` (upfront output reservation). If balance reached 0, top up in place on your `/pay/…` receipt link — the same key resumes immediately. |
-| Codex `stream closed before response.completed` or `404 /responses` | Missing `/v1` on Codex Base URL (or hardcoded `/v1/responses`). Use `base_url = "https://relayups.example/v1"` and `wire_api = "responses"`. |
+| Codex `stream closed before response.completed` or `404 /responses` | Missing `/v1` on Codex Base URL (or hardcoded `/v1/responses`). Use `base_url = "https://sats4tokens.com/v1"` and `wire_api = "responses"`. |
 | Claude Desktop ignores new CC Switch config | Make sure you edited the **Claude Desktop** tab (not terminal `Claude`), then **fully quit** (`⌘Q` on macOS, system tray Quit on Windows) and relaunch. |
 | `Request body too large` (32 MB Claude / 80 MB gateway) | Screenshots/PDFs accumulate across turns. Run `/compact`, rewind before the attachment, or `/clear`. Rejected requests are never billed. |
 | Stream timeout on long reasoning turns | Raise client HTTP timeout to `>= 120s` and check `/network` for live upstream routing. |

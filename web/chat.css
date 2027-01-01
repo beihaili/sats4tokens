@@ -242,3 +242,14 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .amounts .primary { color: #16171b; font-weight: 700; }
 }
 
+/* Zero-JS crawler fallback inside #thread (cleared immediately by chat.js drawThread() in browsers) */
+.ssr-pricing { max-width: 1120px; width: 100%; margin: 0 auto 24px; padding: 12px 4px; font-size: 14px; }
+.ssr-pricing h1 { font-size: 24px; margin: 0 0 8px; line-height: 1.2; }
+.ssr-pricing p { margin: 0 0 10px; color: var(--muted); }
+.ssr-pricing code { font: .88em ui-monospace, Menlo, monospace; background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; color: var(--fg); }
+.ssr-pricing .scroll { overflow-x: auto; max-width: 100%; margin-top: 10px; }
+.ssr-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ssr-table th, .ssr-table td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; white-space: nowrap; }
+.ssr-table td:last-child { white-space: normal; min-width: 180px; }
+
+

@@ -15,7 +15,7 @@ read the order and its key. Treat `/pay/<id>` and `/api/order/<id>` URLs as secr
 { "enabled": true, "amounts": ["1", "10", "100", "500"], "fiat": "eur", "sats": { "1": 1000, "10": 10000, "100": 100000, "500": 500000 }, "bonus": { "10": 5, "100": 10, "500": 10 }, "soldOut": false }
 ```
 
-`GET /api/shop?currency=eur|usd|cny` returns offers in the requested currency.
+`GET /api/shop?currency=eur|usd` returns offers in the requested currency (extra ISO codes require opting in via `ENABLED_CURRENCIES`).
 The UI starts with EUR. Omitting currency uses the configured account FIAT for existing callers.
 `accountFiat` and `accountRate` describe the account conversion, and `sats` is an indicative quote.
 The order locks the exchange rate when created. 1 has no bonus, 10 has 5%, and 100/500 have 10%.
@@ -303,9 +303,9 @@ Always answers `200` while the HTTP gateway is serving. When the Cashu mint is d
 
 ## Operator
 
-Both need `?key=<ADMIN_KEY>`; a wrong key gets `403 forbidden`.
+Both require the `x-admin-key: <ADMIN_KEY>` request header (`?key=` query-param auth is rejected to keep keys out of URLs and access logs); a missing, query-passed, or wrong key gets `403 forbidden`.
 
-### `GET /admin?key=…`
+### `GET /admin`
 
 ```json
 { "balance": 3476, "nextCounter": 120, "mint": "https://mint.example.com", "mintReady": true, "mintError": null, "tokenOverHttp": false, "fiat": "eur",
@@ -325,7 +325,7 @@ decimals, at, from}]}` (no RPC URLs: they may hold a provider key). Orders carry
 lists held, overpaid and unmatched ones under **Needs a human**. `proof` (when trial keys are on) = what
 `GET /api/proof` shows; trial key orders have `paid.via = "proof"` and a `proof-…` ref.
 
-### `POST /admin/withdraw?key=…`
+### `POST /admin/withdraw`
 
 Move the whole balance into one Cashu token, written to `DATA_DIR/withdrawals/withdraw-*.txt` before the proofs
 leave the ledger.

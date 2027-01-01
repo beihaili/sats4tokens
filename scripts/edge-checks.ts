@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { Wallet, sumProofs } from '@cashu/cashu-ts';
 import { signed } from '../src/epay.ts';
-import { GW, KEY, MERCHANT, MINT, makeDataDir, run, until, up, step, customerToken, submitOrder, payToken, readLedger } from './harness.ts';
+import { ADMIN_KEY, GW, KEY, MERCHANT, MINT, makeDataDir, run, until, up, step, customerToken, submitOrder, payToken, readLedger } from './harness.ts';
 
 const dataDir = makeDataDir();
 const merchant = run('merchant', 'scripts/fake-merchant.ts', { PORT: '3995', GATEWAY: GW, FAIL_FIRST: '2' });
@@ -73,12 +73,12 @@ try {
   const l = readLedger(dataDir);
   check('both credited exactly once, order c not at all', () => assert.deepEqual(paid.sort(), [a.outTradeNo, b.outTradeNo].sort()));
   check('gateway retried failed notifies', () => assert.ok(l.orders.reduce((n, o) => n + o.notify.attempts, 0) >= 2));
-  const { balance } = (await (await fetch(`${GW}/admin?key=${KEY}`)).json()) as { balance: number };
+  const { balance } = (await (await fetch(`${GW}/admin`, { headers: { 'x-admin-key': ADMIN_KEY } })).json()) as { balance: number };
   check(`wallet balance ${balance} sat = sum received by the two orders`, () =>
     assert.equal(balance, l.orders.reduce((n, o) => n + (o.paid?.sats ?? 0), 0)));
 
   step('operator withdraw');
-  const w = await (await fetch(`${GW}/admin/withdraw?key=${KEY}`, { method: 'POST' })).json();
+  const w = await (await fetch(`${GW}/admin/withdraw`, { method: 'POST', headers: { 'x-admin-key': ADMIN_KEY } })).json();
   const t = new Wallet(MINT, { unit: 'sat' });
   await t.loadMint();
   const proofs = t.decodeToken(fs.readFileSync(w.file, 'utf8').trim()).proofs;
@@ -88,7 +88,7 @@ try {
     assert.equal(sumProofs(proofs).toNumber(), balance);
     assert.ok(states.every((x) => x.state === 'UNSPENT'));
   });
-  const w2 = await fetch(`${GW}/admin/withdraw?key=${KEY}`, { method: 'POST' });
+  const w2 = await fetch(`${GW}/admin/withdraw`, { method: 'POST', headers: { 'x-admin-key': ADMIN_KEY } });
   check('balance now 0, second withdraw refused', () => assert.equal(w2.status, 400));
 
   console.log(`\n\x1b[1;32m✅ ${ok} edge checks passed\x1b[0m`);

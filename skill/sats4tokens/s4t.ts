@@ -18,7 +18,7 @@ try {
     try { body = JSON.parse(String(body)); } catch {}
     out({ verdict: classifyError(Number(args[0]), body) });
   } else if (cmd === 'prices') {
-    const shop = (process.env.S4T_SHOP ?? 'https://sats4tokens.bhbtc.xyz').replace(/\/+$/, '');
+    const shop = (process.env.S4T_SHOP ?? 'https://sats4tokens.com').replace(/\/+$/, '');
     const r = await fetch(shop + '/api/shop', { signal: AbortSignal.timeout(20_000) });
     const { amounts, fiat, sats, bonus, soldOut } = await r.json();
     out({ amounts, fiat, sats, bonus, soldOut });

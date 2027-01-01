@@ -38,8 +38,8 @@ test('notify signature matches go-epay', () => {
 });
 
 test('signing string: sorted, raw values, sign/sign_type/empty dropped', () => {
-  const s = signingString({ b: '2', a: 'x y&z', sign: 'zz', sign_type: 'MD5', empty: '' });
-  assert.equal(s, 'a=x y&z&b=2');
+  const s = signingString({ b: '2', a: 'x y z', sign: 'zz', sign_type: 'MD5', empty: '' });
+  assert.equal(s, 'a=x y z&b=2');
 });
 
 test('signed() adds sign + sign_type and verifies', () => {

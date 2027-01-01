@@ -1,5 +1,5 @@
-import { money, bonusText } from './models.js?v=20261203';
-import { preferredCurrency, rememberCurrency } from './setup.js?v=20261203';
+import { money, bonusText } from './models.js?v=20261226';
+import { preferredCurrency, rememberCurrency } from './setup.js?v=20261226';
 
 /** Create a key (or key top-up) order and go to its checkout page. Throws the gateway's error message. */
 export async function buy({ money, currency, key, ref }) {

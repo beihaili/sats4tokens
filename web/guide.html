@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-brand-name="Sats4Tokens" data-brand-slug="sats4tokens" data-brand-env-key="SATS4TOKENS_API_KEY" data-api-base-url="https://sats4tokens.example/v1" data-api-base-url-explicit="0">
+<html lang="en" data-brand-name="Sats4Tokens" data-brand-slug="sats4tokens" data-brand-env-key="SATS4TOKENS_API_KEY" data-api-base-url="https://sats4tokens.com/v1" data-api-base-url-explicit="0">
 <head>
   <meta charset="utf-8">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -12,10 +12,10 @@
   <meta property="og:site_name" content="Sats4Tokens">
   <meta property="og:title" content="App &amp; Model Setup Guide — Sats4Tokens">
   <meta property="og:description" content="Step-by-step setup for Claude Desktop, Claude Code, Codex CLI, DeepSeek, Qwen, Gemini, Grok, MiniMax, CC Switch, OpenCode, OpenClaw, Cursor, Cline, and SDKs.">
-  <meta property="og:url" content="https://sats4tokens.example/guide">
-  <link rel="canonical" href="https://sats4tokens.example/guide">
-  <meta property="og:image" content="https://sats4tokens.example/og-card.png">
-  <link rel="stylesheet" href="/style.css?v=20261211">
+  <meta property="og:url" content="https://sats4tokens.com/guide">
+  <link rel="canonical" href="https://sats4tokens.com/guide">
+  <meta property="og:image" content="https://sats4tokens.com/og-card.png">
+  <link rel="stylesheet" href="/style.css?v=20261226">
 </head>
 <body class="guide-page">
   <main id="guide-root" class="checkout wide">
@@ -24,28 +24,45 @@
       <nav class="nav" aria-label="Site navigation">
         <a href="/">Chat</a>
         <a href="/buy">Buy key</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/calculator">Calculator</a>
+        <a href="/playground">Playground</a>
         <a href="/guide" aria-current="page">Setup guide</a>
         <a href="/claim">Free trial</a>
         <a href="/network">Network</a>
-        <a href="https://github.com/beihaili/sats4tokens">GitHub</a>
-        <a href="/guide/zh" class="guide-lang-pill" lang="zh-CN">中文版</a>
+        <a href="https://github.com/sats4tokens/sats4tokens">GitHub</a>
       </nav>
     </header>
 
     <section class="guide-hero">
       <div class="guide-hero-top">
         <p class="eyebrow">No Account · No KYC · Prepaid API Keys</p>
-        <div class="guide-lang-switch" aria-label="Language">
-          <a href="/guide" class="on" aria-current="page">English</a>
-          <a href="/guide/zh" lang="zh-CN">中文</a>
-        </div>
       </div>
       <h1>Connect your apps to Sats4Tokens</h1>
       <p class="tag">One prepaid API key works across <strong>all apps &amp; SDKs</strong> for Claude 5.5 (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, and MiniMax M3 — plus Codex CLI &amp; Desktop for GPT (<code>gpt-6.3-astra</code>, <code>gpt-6-astra</code>, <code>gpt-6.1-sol</code>, <code>gpt-6.2-sol</code>). Pick your app below and copy a working config.</p>
       <div class="guide-hero-actions">
-        <a class="button primary" href="/buy">Get a key (from €1) →</a>
+        <a class="button primary" href="/buy">Get a key (from $1 / €1) →</a>
+        <a class="button" href="/calculator">51-Model Calculator</a>
+        <a class="button" href="/playground">Offline API Playground</a>
         <a class="button" href="#troubleshooting">Troubleshooting</a>
-        <a class="button" href="#model-cheatsheet">Model compatibility</a>
+      </div>
+    </section>
+
+    <!-- 7-Client Quickstart Matrix -->
+    <section class="card" aria-labelledby="seven-clients-title">
+      <div class="guide-section-head">
+        <h2 id="seven-clients-title">7-Client Production Quickstart</h2>
+        <span class="guide-pill">Single-Key · Zero Lock-In</span>
+      </div>
+      <p class="hint">Jump directly to production copy-paste configs for the seven core developer clients:</p>
+      <div class="guide-chips">
+        <a class="guide-chip" href="#app-tabs" data-jump-app="claude-code">1. Claude Code</a>
+        <a class="guide-chip" href="#app-tabs" data-jump-app="codex">2. Codex CLI</a>
+        <a class="guide-chip" href="#app-tabs" data-jump-app="openai-apps">3. Cursor</a>
+        <a class="guide-chip" href="#app-tabs" data-jump-app="code">4. OpenAI SDK</a>
+        <a class="guide-chip" href="#app-tabs" data-jump-app="code">5. Anthropic SDK</a>
+        <a class="guide-chip" href="#app-tabs" data-jump-app="openclaw">6. OpenClaw / Cline</a>
+        <a class="guide-chip" href="#app-tabs" data-jump-app="code">7. raw cURL / x402</a>
       </div>
     </section>
 
@@ -86,7 +103,7 @@
           </div>
           <p class="hint">Claude Code (CLI &amp; IDE extension), Claude Desktop, CC Switch (<code>Claude</code> tab), Anthropic SDK, and native Anthropic mode in Cline / Roo Code / Cherry Studio.</p>
           <div class="guide-copy-line">
-            <code id="val-api-root">https://sats4tokens.example</code>
+            <code id="val-api-root">https://sats4tokens.com</code>
             <button type="button" class="guide-copy-btn" data-copy-target="val-api-root">Copy</button>
           </div>
         </div>
@@ -97,7 +114,7 @@
           </div>
           <p class="hint">Codex CLI / Desktop, CC Switch (<code>Codex</code> tab), and Claude 5.5 / DeepSeek / Gemini / GLM / Qwen / Grok / MiniMax in Cursor, Cline, OpenCode, OpenClaw, Chatbox, Open WebUI, OpenAI SDK, and Images API.</p>
           <div class="guide-copy-line">
-            <code id="val-api-base">https://sats4tokens.example/v1</code>
+            <code id="val-api-base">https://sats4tokens.com/v1</code>
             <button type="button" class="guide-copy-btn" data-copy-target="val-api-base">Copy</button>
           </div>
         </div>
@@ -161,7 +178,7 @@
           <h3>Claude Desktop (macOS &amp; Windows App)</h3>
           <span class="guide-pill">Anthropic URL (no /v1) · All-Client Claude Ready</span>
         </div>
-        <p class="hint"><strong>All active Claude models</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>) work out-of-the-box in Claude Desktop (Chat / Code / Cowork) using standard model names and root URL <code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>).</p>
+        <p class="hint"><strong>All active Claude models</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>) work out-of-the-box in Claude Desktop (Chat / Code / Cowork) using standard model names and root URL <code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>).</p>
         <p class="hint"><strong>Important distinction:</strong> Claude Desktop (the GUI app with Chat / Code / Cowork tabs) and Claude Code (the terminal CLI) store separate configs. In CC Switch they are two distinct sidebar tabs (<strong>Claude Desktop</strong> vs <strong>Claude</strong>) and do not share providers.</p>
 
         <div class="guide-two-col">
@@ -179,7 +196,7 @@
             <h4>Provider fields (Direct mode)</h4>
             <div class="guide-kv">
               <div class="guide-kv-row"><span>Provider name</span><code id="cd-provider-name">Sats4Tokens</code><button type="button" class="guide-copy-btn" data-copy-target="cd-provider-name">Copy</button></div>
-              <div class="guide-kv-row"><span>Base URL</span><code id="cd-base-url">https://sats4tokens.example</code><button type="button" class="guide-copy-btn" data-copy-target="cd-base-url">Copy</button></div>
+              <div class="guide-kv-row"><span>Base URL</span><code id="cd-base-url">https://sats4tokens.com</code><button type="button" class="guide-copy-btn" data-copy-target="cd-base-url">Copy</button></div>
               <div class="guide-kv-row"><span>Models</span><code id="cd-models">claude-sonnet-5-5 / claude-sonnet-5-5 / claude-haiku-5-5</code><button type="button" class="guide-copy-btn" data-copy-target="cd-models">Copy</button></div>
             </div>
             <p class="hint" style="margin-top:10px">Use standard model names without any <code>[1m]</code> suffix — that keeps CC Switch in <strong>Direct</strong> mode so you do not need to keep CC Switch running in the background.</p>
@@ -200,7 +217,7 @@
           <ol>
             <li>In Claude Desktop's top menu bar, click <strong>Help → Troubleshooting → Enable Developer Mode</strong>.</li>
             <li>Open <strong>Developer → Configure Third-Party Inference</strong>.</li>
-            <li>Set Base URL to <code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>) and paste your API key.</li>
+            <li>Set Base URL to <code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>) and paste your API key.</li>
             <li>Save, then fully quit (<code>⌘Q</code> / tray Quit) and relaunch Claude Desktop.</li>
           </ol>
           <p class="hint">If you manage Claude Desktop with CC Switch, avoid hand-editing its internal JSON config file at the same time.</p>
@@ -272,7 +289,7 @@
           <div class="guide-step-box">
             <h4>Or configure in CC Switch (Codex tab)</h4>
             <div class="guide-kv">
-              <div class="guide-kv-row"><span>Base URL</span><code id="codex-base-url">https://sats4tokens.example/v1</code><button type="button" class="guide-copy-btn" data-copy-target="codex-base-url">Copy</button></div>
+              <div class="guide-kv-row"><span>Base URL</span><code id="codex-base-url">https://sats4tokens.com/v1</code><button type="button" class="guide-copy-btn" data-copy-target="codex-base-url">Copy</button></div>
               <div class="guide-kv-row"><span>API Format</span><code>OpenAI Responses</code></div>
               <div class="guide-kv-row"><span>Default Model</span><code id="codex-model-val">gpt-6-astra</code><button type="button" class="guide-copy-btn" data-copy-target="codex-model-val">Copy</button></div>
               <div class="guide-kv-row"><span>Local Routing</span><code>Off</code></div>
@@ -289,7 +306,7 @@
           <h3>Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7 &amp; MiniMax M3</h3>
           <span class="guide-pill">OpenAI URL (WITH /v1) · Works in Every App &amp; SDK</span>
         </div>
-        <p class="hint"><strong>No client restriction — works everywhere today.</strong> You do not need separate Anthropic, DeepSeek, Alibaba, Google, xAI, or MiniMax accounts. Point any OpenAI-compatible app or SDK at <code data-dyn-base>https://sats4tokens.example/v1</code> and pick a model ID below (or use <code data-dyn-root>https://sats4tokens.example</code> without <code>/v1</code> for Anthropic-native Claude clients).</p>
+        <p class="hint"><strong>No client restriction — works everywhere today.</strong> You do not need separate Anthropic, DeepSeek, Alibaba, Google, xAI, or MiniMax accounts. Point any OpenAI-compatible app or SDK at <code data-dyn-base>https://sats4tokens.com/v1</code> and pick a model ID below (or use <code data-dyn-root>https://sats4tokens.com</code> without <code>/v1</code> for Anthropic-native Claude clients).</p>
 
         <div id="other-model-chips" class="guide-chips" role="group" aria-label="Quick-pick all-client model">
           <button type="button" class="guide-chip" data-other-model="claude-sonnet-5-5" aria-pressed="false">Claude Sonnet 5.5 (claude-sonnet-5-5)</button>
@@ -344,7 +361,7 @@
         <div class="warn" style="margin-top:12px">
           <strong>Tips for DeepSeek, Qwen, Gemini, Grok &amp; MiniMax:</strong>
           <ul style="margin:6px 0 0;padding-left:1.2em">
-            <li>Always use <code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>). These models work in every OpenAI-compatible client, agent framework, and custom script today.</li>
+            <li>Always use <code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>). These models work in every OpenAI-compatible client, agent framework, and custom script today.</li>
             <li>For reasoning models (such as <code>deepseek-v4-pro</code> or <code>grok-4.7</code>), set client HTTP timeouts to <code>≥ 120s</code> so long chains of thought don't time out.</li>
             <li>Live model availability and per-1M token pricing are always listed on <a href="/buy#s1">/buy</a>.</li>
           </ul>
@@ -363,7 +380,7 @@
           <div class="guide-step-box">
             <h4>Claude Desktop / Claude Code tabs</h4>
             <div class="guide-kv">
-              <div class="guide-kv-row"><span>Base URL</span><code id="ccs-claude-url">https://sats4tokens.example</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-claude-url">Copy</button></div>
+              <div class="guide-kv-row"><span>Base URL</span><code id="ccs-claude-url">https://sats4tokens.com</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-claude-url">Copy</button></div>
               <div class="guide-kv-row"><span>Default Model</span><code id="ccs-claude-model">claude-sonnet-5-5</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-claude-model">Copy</button></div>
             </div>
             <p class="hint" style="margin-top:8px">No <code>/v1</code>. After activating under <strong>Claude Desktop</strong>, fully quit and restart Claude Desktop.</p>
@@ -371,7 +388,7 @@
           <div class="guide-step-box">
             <h4>Codex tab</h4>
             <div class="guide-kv">
-              <div class="guide-kv-row"><span>Base URL</span><code id="ccs-codex-url">https://sats4tokens.example/v1</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-codex-url">Copy</button></div>
+              <div class="guide-kv-row"><span>Base URL</span><code id="ccs-codex-url">https://sats4tokens.com/v1</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-codex-url">Copy</button></div>
               <div class="guide-kv-row"><span>Default Model</span><code id="ccs-codex-model">gpt-6-astra</code><button type="button" class="guide-copy-btn" data-copy-target="ccs-codex-model">Copy</button></div>
             </div>
             <p class="hint" style="margin-top:8px">Must include <code>/v1</code>. API format = <code>OpenAI Responses</code>, <strong>Needs Local Routing = Off</strong>.</p>
@@ -442,18 +459,24 @@
           <button type="button" class="primary" data-copy-target="oai-fields">Copy 3 settings</button>
         </div>
 
+        <label class="guide-code-label" for="cline-json" style="margin-top:12px">Cline / Roo Code VS Code JSON preset (<code>cline_mcp_settings.json</code> / API config)</label>
+        <textarea id="cline-json" rows="7" readonly spellcheck="false" aria-label="Cline configuration JSON"></textarea>
+        <div class="guide-code-actions">
+          <button type="button" class="secondary" data-copy-target="cline-json">Copy Cline JSON</button>
+        </div>
+
         <div class="guide-app-cards">
           <div class="guide-step-box">
             <h4>Cursor</h4>
-            <p class="hint"><strong>Settings → Models → OpenAI API Key</strong>: paste your key, toggle <strong>Override OpenAI Base URL</strong> ON, enter <code data-dyn-base>https://sats4tokens.example/v1</code>, and add <code>claude-sonnet-5-5</code>, <code>claude-opus-5-5</code>, <code>deepseek-v4-pro</code>, <code>gemini-4-carbon</code>, or <code>grok-4.7</code> under <strong>Add Custom Model</strong>.</p>
+            <p class="hint"><strong>Settings → Models → OpenAI API Key</strong>: paste your key, toggle <strong>Override OpenAI Base URL</strong> ON, enter <code data-dyn-base>https://sats4tokens.com/v1</code>, and add <code>claude-sonnet-5-5</code>, <code>claude-opus-5-5</code>, <code>deepseek-v4-pro</code>, <code>gemini-4-carbon</code>, or <code>grok-4.7</code> under <strong>Add Custom Model</strong>.</p>
           </div>
           <div class="guide-step-box">
             <h4>Cline / Roo Code (VS Code)</h4>
-            <p class="hint">Choose <strong>OpenAI Compatible</strong> with Base URL <code data-dyn-base>https://sats4tokens.example/v1</code> for <code>claude-sonnet-5-5</code>, <code>claude-opus-5-5</code>, <code>deepseek-v4-pro</code>, <code>gemini-4-carbon</code>, or <code>grok-4.7</code> — or choose <strong>Anthropic</strong> with Base URL <code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>) for native Claude <code>/v1/messages</code>. <em>(For GPT, use Codex.)</em></p>
+            <p class="hint">Choose <strong>OpenAI Compatible</strong> with Base URL <code data-dyn-base>https://sats4tokens.com/v1</code> for <code>claude-sonnet-5-5</code>, <code>claude-opus-5-5</code>, <code>deepseek-v4-pro</code>, <code>gemini-4-carbon</code>, or <code>grok-4.7</code> — or choose <strong>Anthropic</strong> with Base URL <code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>) for native Claude <code>/v1/messages</code>. <em>(For GPT, use Codex.)</em></p>
           </div>
           <div class="guide-step-box">
             <h4>Chatbox / Cherry Studio / Open WebUI</h4>
-            <p class="hint">Add a custom <strong>OpenAI-compatible</strong> provider with Base URL <code data-dyn-base>https://sats4tokens.example/v1</code> (or an <strong>Anthropic</strong> provider with <code data-dyn-root>https://sats4tokens.example</code>, no <code>/v1</code>, for Claude), then pick Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, or MiniMax M3.</p>
+            <p class="hint">Add a custom <strong>OpenAI-compatible</strong> provider with Base URL <code data-dyn-base>https://sats4tokens.com/v1</code> (or an <strong>Anthropic</strong> provider with <code data-dyn-root>https://sats4tokens.com</code>, no <code>/v1</code>, for Claude), then pick Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, or MiniMax M3.</p>
           </div>
         </div>
       </article>
@@ -493,6 +516,23 @@
 
         <div class="guide-two-col" style="margin-top:12px">
           <div class="guide-step-box">
+            <h4>Python (<code>anthropic</code> SDK — NO <code>/v1</code>)</h4>
+            <textarea id="py-anthropic" rows="13" readonly spellcheck="false" aria-label="Python Anthropic SDK snippet"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="py-anthropic">Copy Python (Anthropic)</button>
+            </div>
+          </div>
+          <div class="guide-step-box">
+            <h4>TypeScript / Node.js (<code>@anthropic-ai/sdk</code> — NO <code>/v1</code>)</h4>
+            <textarea id="ts-anthropic" rows="13" readonly spellcheck="false" aria-label="TypeScript Anthropic SDK snippet"></textarea>
+            <div class="guide-code-actions">
+              <button type="button" class="secondary" data-copy-target="ts-anthropic">Copy TS (Anthropic)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="guide-two-col" style="margin-top:12px">
+          <div class="guide-step-box">
             <h4>Python (<code>openai</code> SDK)</h4>
             <textarea id="py-openai" rows="13" readonly spellcheck="false" aria-label="Python OpenAI SDK snippet"></textarea>
             <div class="guide-code-actions">
@@ -505,6 +545,15 @@
             <div class="guide-code-actions">
               <button type="button" class="secondary" data-copy-target="node-openai">Copy Node.js</button>
             </div>
+          </div>
+        </div>
+
+        <div class="guide-step-box" style="margin-top:12px">
+          <h4>Raw cURL: Autonomous Key Provisioning &amp; x402 / Lightning / Cashu Flow</h4>
+          <p class="hint">Provision a $1 key over plain HTTP with zero browser, or simulate x402 / Cashu headers in the <a href="/playground">Offline Playground</a>.</p>
+          <textarea id="curl-x402" rows="12" readonly spellcheck="false" aria-label="Raw cURL and x402 flow snippet"></textarea>
+          <div class="guide-code-actions">
+            <button type="button" class="secondary" data-copy-target="curl-x402">Copy cURL / x402 flow</button>
           </div>
         </div>
 
@@ -529,12 +578,12 @@
             <tr><th>Use case</th><th>Recommended model</th><th>Supported clients today</th><th>Base URL</th></tr>
           </thead>
           <tbody>
-            <tr><td>Claude flagship coding</td><td><code id="tbl-cc-main">claude-sonnet-5-5</code></td><td><strong>All apps &amp; SDKs</strong> (Claude Code, Claude Desktop, Cursor, Cline, OpenCode, OpenClaw, SDKs, curl)</td><td><code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>) or <code data-dyn-base>https://sats4tokens.example/v1</code></td></tr>
-            <tr><td>Claude daily / balanced</td><td><code id="tbl-cc-sonnet">claude-sonnet-5-5</code></td><td><strong>All apps &amp; SDKs</strong> (Claude Code, Claude Desktop, Cursor, Cline, Chatbox, SDKs, curl)</td><td><code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>) or <code data-dyn-base>https://sats4tokens.example/v1</code></td></tr>
-            <tr><td>Claude background / Haiku slot</td><td><code id="tbl-cc-haiku">claude-haiku-5-5</code></td><td><strong>All apps &amp; SDKs</strong> (Claude Code, Claude Desktop, Cursor, Cline, SDKs, curl)</td><td><code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>) or <code data-dyn-base>https://sats4tokens.example/v1</code></td></tr>
-            <tr><td>Codex / GPT flagship</td><td><code id="tbl-codex-main">gpt-6-astra</code></td><td>Codex CLI / Codex Desktop only (<code>wire_api = "responses"</code>)</td><td><code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>)</td></tr>
-            <tr><td>DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3</td><td><code id="tbl-chat-fast">deepseek-flash</code></td><td><strong>All apps &amp; SDKs</strong> (Cursor, Cline, Chatbox, OpenCode, OpenClaw, Python/Node/curl)</td><td><code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>)</td></tr>
-            <tr><td>Image generation</td><td><code id="tbl-image-main">gpt-image-2</code></td><td>OpenAI Images API (<code>/v1/images/generations</code>)</td><td><code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>)</td></tr>
+            <tr><td>Claude flagship coding</td><td><code id="tbl-cc-main">claude-sonnet-5-5</code></td><td><strong>All apps &amp; SDKs</strong> (Claude Code, Claude Desktop, Cursor, Cline, OpenCode, OpenClaw, SDKs, curl)</td><td><code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>) or <code data-dyn-base>https://sats4tokens.com/v1</code></td></tr>
+            <tr><td>Claude daily / balanced</td><td><code id="tbl-cc-sonnet">claude-sonnet-5-5</code></td><td><strong>All apps &amp; SDKs</strong> (Claude Code, Claude Desktop, Cursor, Cline, Chatbox, SDKs, curl)</td><td><code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>) or <code data-dyn-base>https://sats4tokens.com/v1</code></td></tr>
+            <tr><td>Claude background / Haiku slot</td><td><code id="tbl-cc-haiku">claude-haiku-5-5</code></td><td><strong>All apps &amp; SDKs</strong> (Claude Code, Claude Desktop, Cursor, Cline, SDKs, curl)</td><td><code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>) or <code data-dyn-base>https://sats4tokens.com/v1</code></td></tr>
+            <tr><td>Codex / GPT flagship</td><td><code id="tbl-codex-main">gpt-6-astra</code></td><td>Codex CLI / Codex Desktop only (<code>wire_api = "responses"</code>)</td><td><code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>)</td></tr>
+            <tr><td>DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3</td><td><code id="tbl-chat-fast">deepseek-flash</code></td><td><strong>All apps &amp; SDKs</strong> (Cursor, Cline, Chatbox, OpenCode, OpenClaw, Python/Node/curl)</td><td><code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>)</td></tr>
+            <tr><td>Image generation</td><td><code id="tbl-image-main">gpt-image-2</code></td><td>OpenAI Images API (<code>/v1/images/generations</code>)</td><td><code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>)</td></tr>
           </tbody>
         </table>
       </div>
@@ -557,7 +606,7 @@
       </details>
       <details>
         <summary>Codex error: "stream closed before response.completed" or 404 /responses</summary>
-        <p>Your Codex Base URL is missing <code>/v1</code> (or has <code>/v1/responses</code> hardcoded). Set <code>base_url = "https://sats4tokens.example/v1"</code> and <code>wire_api = "responses"</code>, disable <em>Needs Local Routing</em> in CC Switch, fully restart Codex, and start a fresh task.</p>
+        <p>Your Codex Base URL is missing <code>/v1</code> (or has <code>/v1/responses</code> hardcoded). Set <code>base_url = "<span data-dyn-base>https://sats4tokens.com/v1</span>"</code> and <code>wire_api = "responses"</code>, disable <em>Needs Local Routing</em> in CC Switch, fully restart Codex, and start a fresh task.</p>
       </details>
       <details>
         <summary>Claude Desktop still uses the old provider or ignores CC Switch</summary>
@@ -583,12 +632,12 @@
       <ul id="guide-checklist" class="guide-checklist">
         <li><label><input type="checkbox" data-check-id="key"><span>Bought a key on <a href="/buy">/buy</a> (or claimed a <a href="/claim">/claim</a> trial) and bookmarked the private <code>/pay/…</code> receipt URL.</span></label></li>
         <li><label><input type="checkbox" data-check-id="compat"><span>Matched model to client: Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3 → any app or SDK; GPT → Codex CLI / Desktop.</span></label></li>
-        <li><label><input type="checkbox" data-check-id="url"><span>Matched the Base URL to the protocol: <code data-dyn-root>https://sats4tokens.example</code> (no <code>/v1</code>) for Anthropic/Claude, <code data-dyn-base>https://sats4tokens.example/v1</code> (with <code>/v1</code>) for Codex &amp; OpenAI-compatible apps.</span></label></li>
+        <li><label><input type="checkbox" data-check-id="url"><span>Matched the Base URL to the protocol: <code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>) for Anthropic/Claude, <code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>) for Codex &amp; OpenAI-compatible apps.</span></label></li>
         <li><label><input type="checkbox" data-check-id="restart"><span>Restarted the app cleanly (<code>⌘Q</code> / tray Quit for Claude Desktop &amp; Codex Desktop, or opened a fresh terminal for CLI) and verified with <code>Reply OK only</code>.</span></label></li>
       </ul>
-      <p class="hint" style="margin:12px 0 0">Need a Markdown reference for your repo or team? See <a href="https://github.com/beihaili/sats4tokens/blob/main/docs/apps.md">docs/apps.md</a> (English) or <a href="https://github.com/beihaili/sats4tokens/blob/main/docs/apps.zh.md">docs/apps.zh.md</a> (中文). Still stuck? open a <a href="https://github.com/beihaili/sats4tokens/issues" target="_blank" rel="noopener">GitHub issue</a> (never share your private <code>/pay/…</code> link or API key).</p>
+      <p class="hint" style="margin:12px 0 0">Need a Markdown reference for your repo or team? See <a href="https://github.com/sats4tokens/sats4tokens/blob/main/docs/apps.md">docs/apps.md</a>. Still stuck? open a <a href="https://github.com/sats4tokens/sats4tokens/issues" target="_blank" rel="noopener">GitHub issue</a> (never share your private <code>/pay/…</code> link or API key).</p>
     </section>
   </main>
-  <script type="module" src="/guide.js?v=20261211"></script>
+  <script type="module" src="/guide.js?v=20261226"></script>
 </body>
 </html>

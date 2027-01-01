@@ -1,4 +1,4 @@
-# Sats4Tokens (repo: beihaili/sats4tokens)
+# Sats4Tokens (repo: sats4tokens/sats4tokens)
 
 Bitcoin checkout for AI APIs: customers pay with Lightning or Cashu ecash and get a capped new-api key
 (key shop), or top up an existing new-api account. No account details, no KYC, exactly-once settlement.
@@ -33,7 +33,7 @@ Server/ops details (live deployment, server paths, tunnel, EUR settings) are in 
   firewalled the VPS after 4 quotes × 2s for hours; Coinos answers 429 above ~20 quote calls/min.
 - `src/server.ts` — node:http: `/submit.php` (from new-api; own lock, never waits on the mint), `GET /api/order/:id`
   also marks the order as watched (checkout open), `/pay/:id` checkout, `/api/order/:id[...]`,
-  `/admin?key=ADMIN_KEY` (JSON; ADMIN_KEY falls back to EPAY_KEY, keep them different in deployments), `POST /admin/withdraw?key=` (balance → token file in `DATA_DIR/withdrawals/`,
+  `GET /admin` (`x-admin-key: ADMIN_KEY` header; `?key=` query auth rejected; ADMIN_KEY falls back to EPAY_KEY, keep them different in deployments), `POST /admin/withdraw` (`x-admin-key` header; balance → token file in `DATA_DIR/withdrawals/`,
   written before the proofs leave the ledger; the token is also returned only if `WITHDRAW_TOKEN_OVER_HTTP=1`),
   notify loop (GET notify_url until it answers `success`). The watcher skips a beat while a tick is still running.
 - **Key shop** (`src/keyshop.ts` + server): `GET /` buy page (web/index.html), `GET /api/shop` `{enabled, amounts, fiat, sats, soldOut}`
@@ -48,7 +48,7 @@ Server/ops details (live deployment, server paths, tunnel, EUR settings) are in 
   [KEY_BASE_URL]`. Currency-agnostic: amounts are in `FIAT`, and new-api's `/api/status` `price` (its top-up
   `Price`, a unit's price in FIAT) converts money ↔ units for keys, usage (`{used, remaining, calls[].cost, fiat}`)
   and model prices, so a key costs what the same console top-up would. Pages format with `money(x, fiat)` from
-  `web/models.js` (symbol map usd/eur/cny/gbp, else "2 CHF"); orders are named `AI API key · €2` (`moneyLabel`). new-api auth = user's personal access token (`GET /api/user/token`) as
+  `web/models.js` (symbol map usd/eur/gbp, else "2 CHF"); orders are named `AI API key · €2` (`moneyLabel`). new-api auth = user's personal access token (`GET /api/user/token`) as
   `Authorization` + `New-Api-User`.
   `GET /api/models` → `KeyShop.models()` (5-min cache): new-api `/api/pricing` filtered to the pool user's group;
   prices are the base-tier coefficients of `billing_expr` (`p`/`c`/`cr` = units per 1M input/output/cached tokens, × price → FIAT; verified
@@ -120,7 +120,7 @@ Server/ops details (live deployment, server paths, tunnel, EUR settings) are in 
   sections split by space and hairlines, buy buttons dark with amount / sats / bonus, orange on hover. System font, tabular figures.
   Homepage (`web/index.html`): og/twitter meta (`og:image` = `/og-card.png`, 1200×630 from `../gallery/og-card.html`;
   absolute URLs on our domain, self-hosters change them), nav (🛰 /network, 📖 user guide, GitHub) and a "Who runs this"
-  card (BHBTC relay, privacy, exactly-once, agents). **Guided buy flow** (2026-11-08, `web/home.js`): the hero ends with a
+  card (privacy, exactly-once, agents). **Guided buy flow** (2026-11-08, `web/home.js`): the hero ends with a
   4-step overview (`.flow`) and "Get a key ↓"; then #s1 pick models (8 curated cards `PICKS` + the full table in a
   `<details>`, both bound to one `state.picked` Set; models ticked in the table get a card too) → #s2 amount cards (select,
   don't buy; each shows sats, bonus and "≈ N chats" for the picked models, a per-model table under them; defaults to the
@@ -258,7 +258,7 @@ npm run crash-demo -- cashu after-mint                # or lightning / after-wri
 
 (zsh doesn't word-split `$var`; pass the two crash-demo args literally.)
 
-new-api side: 支付设置 → PayAddress = gateway URL, EpayId = `EPAY_PID`, EpayKey = `EPAY_KEY`,
+new-api side: Payment Settings → PayAddress = gateway URL, EpayId = `EPAY_PID`, EpayKey = `EPAY_KEY`,
 PayMethods `[{"name":"Bitcoin","color":"#f7931a","type":"bitcoin"}]`, payment compliance confirmed.
 
 ## Rules
@@ -274,7 +274,7 @@ the existing notify/key/top-up path runs. See docs/self-hosting.md for configura
 
 
 Manual shop tiers now come from src/shop-pricing.ts (1/10/100/500, 0/5/10/10%).
-GET /api/shop?currency=eur|usd|cny serves selected denominations. newShopOrder
+GET /api/shop?currency=eur|usd serves selected denominations (extra currencies require ENABLED_CURRENCIES). newShopOrder
 serializes pool checks and reservations; large tiers fail closed if pool is unknown.
 Cross-currency orders keep account money/fiat and persist purchase metadata.
 Existing NWC settings retain account units and KEY_BONUS.

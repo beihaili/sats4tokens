@@ -7,18 +7,18 @@
   <title>Claude Code without a credit card — Sats4Tokens</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Run Claude Code without a credit card. Pay from €1 in bitcoin (Lightning or Cashu) and get an API key in about 30 seconds. No signup, no email, no KYC.">
+  <meta name="description" content="Run Claude Code without a credit card. Pay from $1 / €1 in Base/Solana USDC, Tron USDT, Lightning, or Cashu and get an API key in about 30 seconds. No signup, no email, no KYC.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sats4Tokens">
   <meta property="og:title" content="Claude Code without a credit card">
-  <meta property="og:description" content="Pay from €1 in bitcoin, get an API key that works in Claude Code. No signup, no KYC.">
-  <meta property="og:url" content="https://sats4tokens.bhbtc.xyz/claude-code-bitcoin">
-  <link rel="canonical" href="https://sats4tokens.bhbtc.xyz/claude-code-bitcoin">
-  <meta property="og:image" content="https://sats4tokens.bhbtc.xyz/og-card.png">
-  <link rel="stylesheet" href="/style.css?v=20261203">
+  <meta property="og:description" content="Pay from $1 / €1 in USDC, USDT, Lightning, or Cashu and get an API key that works in Claude Code. No signup, no KYC.">
+  <meta property="og:url" content="https://sats4tokens.com/claude-code-bitcoin">
+  <link rel="canonical" href="https://sats4tokens.com/claude-code-bitcoin">
+  <meta property="og:image" content="https://sats4tokens.com/og-card.png">
+  <link rel="stylesheet" href="/style.css?v=20261226">
   <style>
-    .landing .demo { margin: 30px auto 0; max-width: 320px; }
-    .landing .demo video { width: 100%; height: auto; display: block; border-radius: 18px; border: 1px solid var(--line); background: #111; }
+    .landing .demo { margin: 30px auto 0; max-width: 720px; }
+    .landing .demo img { width: 100%; height: auto; display: block; border-radius: 18px; border: 1px solid var(--line); background: #111; }
     .landing .demo figcaption { margin-top: 8px; text-align: center; color: var(--muted); font-size: 13px; }
     .landing .steps-title { font-size: 22px; letter-spacing: -.02em; margin: 40px 0 12px; }
     .landing .faq { margin-top: 40px; padding-top: 26px; border-top: 1px solid var(--line); }
@@ -40,16 +40,19 @@
       <nav class="nav" aria-label="Site navigation">
         <a href="/">Chat</a>
         <a href="/buy">Buy key</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/calculator">Calculator</a>
+        <a href="/playground">Playground</a>
         <a href="/guide">Setup guide</a>
         <a href="/claim">Free trial</a>
         <a href="/network">Network</a>
-        <a href="https://github.com/beihaili/sats4tokens">GitHub</a>
+        <a href="https://github.com/sats4tokens/sats4tokens">GitHub</a>
       </nav>
     </header>
 
     <section class="hero">
       <h1>Claude Code without a credit card.</h1>
-      <p class="lede">Pay from €1 in bitcoin — Lightning or Cashu — and get an API key for Claude, GPT, DeepSeek
+      <p class="lede">Pay from $1 / €1 with Base/Solana USDC, Tron TRC-20 USDT, Lightning, or Cashu — and get an API key for Claude, GPT, DeepSeek
         and more in about 30 seconds. No signup, no email, no KYC.</p>
     </section>
 
@@ -58,29 +61,29 @@
       <p class="lede"><span id="cc-off">About 60%</span> below list price on Claude models — plus fast workhorses like DeepSeek
         and GPT. One key works across all <span class="nmodels">available</span> models through one OpenAI-compatible endpoint
         (and the Anthropic API for Claude Code).</p>
-      <label class="auto-row hint">Currency <select id="buy-currency" aria-label="Payment currency"><option value="eur">EUR €</option><option value="usd">USD $</option><option value="cny">CNY ¥</option></select></label>
+      <label class="auto-row hint">Currency <select id="buy-currency" aria-label="Payment currency"><option value="usd">USD $</option><option value="eur">EUR €</option></select></label>
       <div id="amounts" class="amounts"></div>
       <p id="err" class="hint" aria-live="polite" hidden></p>
       <p class="hint">You pay on the next page. Keep that page: it is your receipt and shows your key.</p>
     </section>
 
     <figure class="demo">
-      <video src="/demo.mp4" poster="/demo-poster.jpg" width="780" height="1744" controls muted loop playsinline
-        autoplay preload="metadata" aria-label="12-second demo: pay €1 in sats, get a key, run Claude Code"></video>
-      <figcaption>A demo order with a fake invoice — no real key. 12 seconds.</figcaption>
+      <img src="/demo-poster.jpg?v=20261226" width="1200" height="760"
+        alt="Checkout preview for $10 USDC/USDT and Claude Code terminal setup pointing to https://sats4tokens.com" loading="eager">
+      <figcaption>Example checkout &amp; terminal setup — placeholder key only, zero signup.</figcaption>
     </figure>
 
     <h2 class="steps-title">How it works</h2>
     <ol class="steps">
-      <li><b>Pick an amount</b><span>From €1. Larger amounts include a bonus.</span></li>
-      <li><b>Pay in bitcoin</b><span>Lightning invoice or a Cashu token. No card, no account.</span></li>
+      <li><b>Pick an amount</b><span>From $1 / €1. Larger amounts include a bonus.</span></li>
+      <li><b>Pay with USDC or Bitcoin</b><span>Base/Solana USDC, Tron USDT, Lightning, or Cashu. No card, no account.</span></li>
       <li><b>Paste one line</b><span>Claude Code runs on the key immediately.</span></li>
     </ol>
 
     <section class="quickstart">
       <h2>Run Claude Code on it</h2>
       <p class="lede">After you pay, paste this in a terminal (your key page fills in your real key):</p>
-      <textarea id="cc-cmd" rows="7" readonly spellcheck="false" aria-label="Claude Code setup preview">export ANTHROPIC_BASE_URL=https://sats4tokens.bhbtc.xyz
+      <textarea id="cc-cmd" rows="7" readonly spellcheck="false" aria-label="Claude Code setup preview">export ANTHROPIC_BASE_URL=https://sats4tokens.com
 export ANTHROPIC_AUTH_TOKEN=sk-your-key
 export ANTHROPIC_MODEL=claude-sonnet-5-5
 export ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-5-5
@@ -89,7 +92,7 @@ export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 claude</textarea>
       <button id="cc-copy" type="button" class="secondary">Copy preview</button>
       <p class="hint">Already use Claude Code? That is the whole setup. Using Claude Desktop, Codex, DeepSeek, OpenCode, OpenClaw, or Cursor?
-        See the <a href="/guide">interactive setup guide</a> (<a href="/guide/zh" lang="zh-CN">中文版</a>).</p>
+        See the <a href="/guide">interactive setup guide</a>.</p>
     </section>
 
     <ul class="trust">
@@ -113,14 +116,14 @@ claude</textarea>
       </details>
       <details>
         <summary>How do I pay?</summary>
-        <p>Lightning (scan the invoice with any wallet) or a Cashu token (paste it, or scan its QR). USDT/USDC on Tron,
-          Base, BSC or Solana is available on the checkout page too.</p>
+        <p>Base/Solana USDC, Tron TRC-20 USDT, Lightning (scan the invoice with any wallet), or a Cashu ecash token
+          (paste it or scan its QR) — all on the checkout page with zero account or KYC.</p>
       </details>
       <details>
         <summary>What if a payment doesn't produce a key?</summary>
         <p>The page says so and retries by itself; it never charges twice. If it still doesn't, DM
           <a href="https://x.com/sats4tokens">@sats4tokens</a> or open an
-          <a href="https://github.com/beihaili/sats4tokens/issues">issue</a> with the order link (keep it private).</p>
+          <a href="https://github.com/sats4tokens/sats4tokens/issues">issue</a> with the order link (keep it private).</p>
       </details>
       <details>
         <summary>Which models can I use?</summary>
@@ -129,13 +132,13 @@ claude</textarea>
       </details>
     </section>
 
-    <p class="mini">Sats4Tokens is the bitcoin checkout of the BHBTC relay. The code is
-      <a href="https://github.com/beihaili/sats4tokens">open source</a> — payments settle exactly once, and no account or
+    <p class="mini">Sats4Tokens is a no-KYC crypto checkout for an AI API relay. The code is
+      <a href="https://github.com/sats4tokens/sats4tokens">open source</a> — payments settle exactly once, and no account or
       email is stored.</p>
   </main>
   <script type="module">
-    import { mountShop } from '/shop.js?v=20261203';
-    import { setupFor, pickDefaultModel, pickSmallClaude, copyWithFeedback } from '/setup.js?v=20261203';
+    import { mountShop } from '/shop.js?v=20261226';
+    import { setupFor, pickDefaultModel, pickSmallClaude, copyWithFeedback } from '/setup.js?v=20261226';
     const $ = (s) => document.querySelector(s);
     const ref = new URLSearchParams(location.search).get('ref') || 'landing-cc';
     let first = true;

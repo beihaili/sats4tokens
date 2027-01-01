@@ -1,0 +1,32 @@
+# Sats4Tokens
+
+> Prepaid, hard-capped OpenAI, Anthropic, and Gemini-compatible API keys paid with Base/Solana USDC, Tron/Solana USDT, Bitcoin Lightning sats, or Cashu eCash (custodial mint bridge). No account or signup required.
+
+Canonical base URL: https://sats4tokens.com/
+OpenAI-compatible inference base: https://sats4tokens.com/v1
+Anthropic-compatible inference base: https://sats4tokens.com
+
+## Pricing & Machine-Readable Datasets (CC BY 4.0)
+
+- [Static Pricing Comparison Table](/pricing): Zero-JS server-rendered HTML table covering all 51 catalog models with official USD input, cached-read, and output rates alongside Sats4Tokens USD and satoshi rates per 1M tokens, BTC/USD reference snapshot ($96,000 at 2026-12-26T00:00:00Z), formula, worked 1M input + 200k output example, bonus tiers, and operator-price disclaimer.
+- [Rates Alias](/rates): Direct alias to the static zero-JS pricing comparison page.
+- [Pricing Dataset JSON](/pricing.json): CORS-open, no-key JSON dataset (CC BY 4.0) matching `/pricing` rows 1:1, including 5-minute cache-write rates where published.
+- [Pricing Dataset CSV](/pricing.csv): CORS-open, no-key CSV dataset (CC BY 4.0) with one row per model and UTC timestamp.
+- [Frictionless Data Package](/datapackage.json): CORS-open, no-key Frictionless Data Package manifest (CC BY 4.0) listing `/pricing.json` and `/pricing.csv` with exact byte sizes, SHA-256 digests, and row counts.
+- [Canonical Model Catalog JSON](/api/catalog): Canonical catalog schema (`web/catalog.json`) with unit rates, endpoints, and long-context thresholds.
+
+## Methodology & Formula
+
+- Reference snapshot checked at `2026-12-26T00:00:00Z`: `1 BTC = $96,000 USD` (CoinGecko/Coinbase/mempool.space snapshot), `1 EUR = $1.07 USD`, `1 billing unit = 0.133333333333 EUR`.
+- USD per 1M tokens: `units_per_1m * 0.133333333333 * 1.07`.
+- Satoshis per 1M tokens: `ceil((usd_per_1m / 96000) * 100000000)` (1 sat minimum for positive rates).
+- Prepaid key bonus tiers: `$1 / €1` (0%), `$10 / €10` (+5%), `$100 / €100` (+10%), `$500 / €500` (+10%).
+- Operator disclaimer: Listed rates are Sats4Tokens operator catalog prices checked at `2026-12-26T00:00:00Z`, not an official vendor invoice or model-identity proof. Live checkout quotes lock spot BTC/USD and EUR/USD at order creation (`POST /api/buy`). Lightning deposits bridged through the mint and Cashu balances are custodial; hold at most one day of spend.
+
+## Interactive Tools & Docs
+
+- [Cost Calculator](/calculator): Interactive 51-model token, cache-hit, and satoshi calculator.
+- [Offline API Playground](/playground): Deterministic fixture request builder and cURL/Python/TypeScript/Go snippet generator.
+- [Client Setup Guide](/guide): Copy-paste configs for Claude Code, Codex CLI, Cursor, OpenAI SDK, Anthropic SDK, OpenClaw, Cline, and cURL.
+- [Buy Prepaid Key](/buy): Checkout flow supporting Base/Solana USDC, Tron/Solana USDT, Lightning, and Cashu.
+- [Upstream Routing View](/network): Public anonymized routing priority view.

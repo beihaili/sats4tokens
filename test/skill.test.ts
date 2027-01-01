@@ -16,6 +16,9 @@ test('classifyError: new-api answers', () => {
   assert.equal(classifyError(403, { type: 'error', error: { type: 'new_api_error', message: 'token quota is not enough, token remain quota: ＄0.01, need quota: ＄0.2' } }), 'check-balance');
   assert.equal(classifyError(403, { error: { code: 'insufficient_user_quota', message: '' } }), 'pool-empty');
   assert.equal(classifyError(403, { error: { message: 'Insufficient user quota, remaining quota: 0' } }), 'pool-empty');
+  // Upstream new-api localized compatibility strings (intentionally retained in skill/sats4tokens/lib.ts)
+  assert.equal(classifyError(403, { error: { message: '用户额度不足' } }), 'pool-empty');
+  assert.equal(classifyError(403, { error: { message: '令牌额度不足' } }), 'check-balance');
   assert.equal(classifyError(500, { error: { message: 'upstream' } }), 'not-ours');
   assert.equal(classifyError(429, 'rate limited'), 'not-ours');
 });

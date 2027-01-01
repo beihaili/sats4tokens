@@ -1,12 +1,12 @@
 // Guided homepage: 1 pick models → 2 choose an amount → 3 choose where you use it → 4 pay. Every step has a sensible
 // default, so a buyer who agrees with them can pay at once; a pinned bar at the bottom always shows the current
 // order and its Pay button, so the button is never "somewhere up the page".
-import { loadModels, renderModels, money, bonusText, callsFor, compactNum, CLAUDE_CODE_ONLY } from '/models.js?v=20261203';
-import { buy } from '/shop.js?v=20261203';
+import { loadModels, renderModels, money, bonusText, callsFor, compactNum, CLAUDE_CODE_ONLY } from '/models.js?v=20261226';
+import { buy } from '/shop.js?v=20261226';
 import {
   USES, setupFor, savePlan, copyWithFeedback, pickDefaultModel, pickSmallClaude,
   preferredCurrency, rememberCurrency,
-} from '/setup.js?v=20261203';
+} from '/setup.js?v=20261226';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -28,13 +28,14 @@ const PICKS = [
   ['deepseek-flash', 'DeepSeek Flash, lowest cost'],
   ['claude-fable-5-1', 'Claude Fable 5.1'],
   ['deepseek-v4-pro', 'DeepSeek V4 Pro'],
-  ['kimi-k3', 'Kimi by Moonshot'],
-  ['gemini-3.1-pro', 'Gemini by Google'],
+  ['gemini-4-carbon', 'Gemini 4 by Google'],
+  ['glm-5.4', 'GLM 5.4 by Zhipu'],
+  ['grok-4.7', 'Grok 4.7 by xAI'],
 ];
 
 const state = {
   picked: new Set(),
-  currency: 'eur',
+  currency: 'usd',
   amount: null, // string, as /api/shop lists it
   use: 'claude-code',
   useTouched: false, // once the buyer picks a client, model ticks no longer change it
@@ -151,7 +152,7 @@ async function loadQuote() {
     if (!r.ok) throw new Error(q.error || `HTTP ${r.status}`);
     quote = q;
     if (q.support) { $('#support a').href = q.support; $('#support').hidden = false; }
-    if (q.bitcoinEnabled) $('#methods').textContent = 'Lightning, Cashu ecash or on-chain BTC';
+    if (q.bitcoinEnabled) $('#methods').textContent = 'Base/Solana USDC, Tron TRC-20 USDT, Lightning, Cashu ecash, or on-chain BTC';
     const ok = q.enabled ? q.amounts : [];
     // keep the buyer's amount when it still exists in this currency, else the smallest one on sale
     if (!ok.includes(state.amount)) state.amount = ok[0] ?? null;
@@ -303,7 +304,7 @@ function renderSummary() {
   ];
   $('#summary').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
   $('#pay-btn').disabled = !can;
-  $('#pay-btn').textContent = state.busy ? 'Creating your order…' : a ? `Pay ${paid} in bitcoin →` : 'Pick an amount first';
+  $('#pay-btn').textContent = state.busy ? 'Creating your order…' : a ? `Pay ${paid} with USDC / Lightning →` : 'Pick an amount first';
   $('#bar-text').replaceChildren(
     el('b', { textContent: a ? `${paid} key` : 'No amount yet' }),
     el('span', { textContent: [bonus, a && quote?.sats?.[a] && `≈ ${quote.sats[a].toLocaleString('en')} sat`, `for ${use.name}`].filter(Boolean).join(' · ') }));

@@ -9,6 +9,8 @@
 // payInvoice sends ONE request per call and never retries by itself: an answer can get lost after the wallet paid,
 // so whether to ask again is the caller's decision (autotopup.ts: never for the same order).
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
@@ -154,27 +156,199 @@ export interface Socket {
   onmessage?: (text: string) => void;
   onclose?: () => void;
 }
-export type Connect = (url: string, timeoutMs: number) => Promise<Socket>;
+export type Connect = (url: string, timeoutMs: number, signal?: AbortSignal) => Promise<Socket>;
 
-export const webSocketConnect: Connect = (url, timeoutMs) =>
-  new Promise((resolve, reject) => {
+const MAX_RELAY_FRAME_CHARS = 128 * 1024;
+const MAX_RELAY_BUF = 256;
+
+const RESERVED_HOST_SUFFIXES = [
+  '.localhost',
+  '.localdomain',
+  '.local',
+  '.internal',
+  '.arpa',
+  '.home',
+  '.lan',
+  '.corp',
+  '.intranet',
+  '.nip.io',
+  '.sslip.io',
+  '.xip.io',
+  '.localtest.me',
+  '.lvh.me',
+  '.vcap.me',
+  '.traefik.me',
+];
+
+function isPrivateOrReservedIpv4Octets(a: number, b: number, c: number): boolean {
+  return a === 0 || a === 10 || a === 127 || a >= 224
+    || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 0 && c === 0)
+    || (a === 192 && b === 0 && c === 2)
+    || (a === 192 && b === 88 && c === 99)
+    || (a === 192 && b === 168)
+    || (a === 198 && (b === 18 || b === 19))
+    || (a === 198 && b === 51 && c === 100)
+    || (a === 203 && b === 0 && c === 113);
+}
+
+function parseIpv6Words(ip: string): number[] | undefined {
+  if (!net.isIPv6(ip)) return undefined;
+  const halves = ip.split('::');
+  if (halves.length > 2) return undefined;
+
+  const parsePart = (part: string): number[] | undefined => {
+    if (!part) return [];
+    const tokens = part.split(':');
+    const out: number[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.includes('.')) {
+        if (i !== tokens.length - 1 || !net.isIPv4(tok)) return undefined;
+        const [a, b, c, d] = tok.split('.').map(Number);
+        out.push((a << 8) | b, (c << 8) | d);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/i.test(tok)) return undefined;
+        out.push(parseInt(tok, 16));
+      }
+    }
+    return out;
+  };
+
+  if (halves.length === 1) {
+    const words = parsePart(halves[0]);
+    return words?.length === 8 ? words : undefined;
+  }
+  const left = parsePart(halves[0]);
+  const right = parsePart(halves[1]);
+  if (!left || !right || left.length + right.length >= 8) return undefined;
+  const zeros = new Array<number>(8 - left.length - right.length).fill(0);
+  return [...left, ...zeros, ...right];
+}
+
+function ipv4WordsPrivate(hi: number, lo: number): boolean {
+  return isPrivateOrReservedIpv4Octets((hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff);
+}
+
+export function isReservedHostName(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (!h || h === 'localhost') return true;
+  return RESERVED_HOST_SUFFIXES.some((s) => h.endsWith(s));
+}
+
+/** True if `ip` is loopback, private, link-local, CGNAT, multicast, unspecified, or reserved. */
+export function isPrivateOrReservedIp(ip: string): boolean {
+  const clean = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (net.isIPv4(clean)) {
+    const [a, b, c] = clean.split('.').map(Number);
+    return isPrivateOrReservedIpv4Octets(a, b, c);
+  }
+  const words = parseIpv6Words(clean);
+  if (words) {
+    const [w0, w1, w2, w3, w4, w5, w6, w7] = words;
+    // ::/96 covers :: (unspecified), ::1 (loopback), and deprecated IPv4-compatible addresses (::127.0.0.1, ::10.0.0.1)
+    if (w0 === 0 && w1 === 0 && w2 === 0 && w3 === 0 && w4 === 0 && w5 === 0) return true;
+    // ::ffff:0:0/96 IPv4-mapped (hex or dotted) & ::ffff:0:0:0/96 IPv4-translated SIIT
+    if (w0 === 0 && w1 === 0 && w2 === 0 && w3 === 0 && ((w4 === 0 && w5 === 0xffff) || (w4 === 0xffff && w5 === 0))) {
+      return ipv4WordsPrivate(w6, w7);
+    }
+    // NAT64 well-known (64:ff9b::/96) and local-use (64:ff9b:1::/48)
+    if (w0 === 0x0064 && w1 === 0xff9b && ((w2 === 0 && w3 === 0 && w4 === 0 && w5 === 0) || w2 === 0x0001)) return true;
+    // 6to4 (2002::/16) embedding private/reserved IPv4 or deprecated relay space
+    if (w0 === 0x2002) return true;
+    // Teredo (2001::/32), Benchmarking (2001:2::/48), Documentation (2001:db8::/32), Discard-Only (100::/64)
+    if (w0 === 0x0100 && w1 === 0 && w2 === 0 && w3 === 0) return true;
+    if (w0 === 0x2001 && (w1 === 0x0000 || (w1 === 0x0002 && w2 === 0x0000) || w1 === 0x0db8)) return true;
+    if ((w0 & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
+    if ((w0 & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((w0 & 0xffc0) === 0xfec0) return true; // fec0::/10 deprecated site-local
+    if ((w0 & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+    return false;
+  }
+  return true;
+}
+
+/** Reject wss:// hosts resolving to private, loopback, link-local, or reserved IPs (DNS-rebinding SSRF defense). */
+export async function assertPublicRelayHost(
+  url: string,
+  lookup: (host: string) => Promise<Array<{ address: string }>> = (h) => dns.lookup(h, { all: true, verbatim: true }),
+): Promise<void> {
+  const u = new URL(url);
+  if (u.protocol !== 'wss:') throw new NwcError('RELAY', `refusing non-wss relay ${url}`);
+  if (u.username || u.password) throw new NwcError('RELAY', 'refusing relay URL with credentials');
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (isReservedHostName(host)) {
+    throw new NwcError('RELAY', `refusing non-public relay host ${u.hostname}`);
+  }
+  if (net.isIP(host)) {
+    if (isPrivateOrReservedIp(host)) throw new NwcError('RELAY', `refusing non-public relay host ${u.hostname}`);
+    return;
+  }
+  const addrs = await lookup(host);
+  if (!addrs.length || addrs.some((a) => isPrivateOrReservedIp(a.address))) {
+    throw new NwcError('RELAY', `refusing non-public relay host ${u.hostname}`);
+  }
+}
+
+export const webSocketConnect: Connect = async (url, timeoutMs, signal) => {
+  if (signal?.aborted) throw new NwcError('RELAY', 'aborted');
+  await assertPublicRelayHost(url);
+  if (signal?.aborted) throw new NwcError('RELAY', 'aborted');
+  return new Promise((resolve, reject) => {
     const ws = new WebSocket(url);
     const sock: Socket = { send: (t) => ws.send(t), close: () => ws.close() };
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      ws.close();
+      reject(new NwcError('RELAY', 'aborted'));
+    };
     const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       ws.close();
       reject(new NwcError('RELAY', `can't reach ${url}`));
     }, timeoutMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
     ws.onopen = () => {
-      clearTimeout(timer);
-      resolve(sock);
+      void assertPublicRelayHost(url).then(
+        () => {
+          if (settled || signal?.aborted) {
+            ws.close();
+            return;
+          }
+          settled = true;
+          cleanup();
+          resolve(sock);
+        },
+        (err) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          ws.close();
+          reject(err);
+        },
+      );
     };
     ws.onerror = () => {
-      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      cleanup();
       reject(new NwcError('RELAY', `can't reach ${url}`));
     };
     ws.onmessage = (ev) => sock.onmessage?.(String(ev.data));
     ws.onclose = () => sock.onclose?.();
   });
+};
 
 /** Messages from one relay, buffered so a wait that starts late still sees them. */
 class Relay {
@@ -186,6 +360,7 @@ class Relay {
   constructor(sock: Socket) {
     this.sock = sock;
     sock.onmessage = (text) => {
+      if (text.length > MAX_RELAY_FRAME_CHARS) return;
       let m: unknown;
       try {
         m = JSON.parse(text);
@@ -195,7 +370,10 @@ class Relay {
       if (!Array.isArray(m)) return;
       const i = this.waiters.findIndex((w) => w.pred(m as any[]));
       if (i >= 0) this.waiters.splice(i, 1)[0].done(m as any[]);
-      else this.buf.push(m as any[]);
+      else {
+        if (this.buf.length >= MAX_RELAY_BUF) this.buf.shift();
+        this.buf.push(m as any[]);
+      }
     };
     sock.onclose = () => {
       this.closed = true;
@@ -234,20 +412,27 @@ class Relay {
 }
 
 /** Run `fn` on the first relay of the connection that answers. */
-async function withRelay<T>(c: NwcConnection, connect: Connect, fn: (r: Relay) => Promise<T>): Promise<T> {
+async function withRelay<T>(c: NwcConnection, connect: Connect, fn: (r: Relay) => Promise<T>, signal?: AbortSignal): Promise<T> {
   let last: unknown;
   for (const url of c.relays) {
+    if (signal?.aborted) throw new NwcError('RELAY', 'aborted');
     let sock: Socket;
     try {
-      sock = await connect(url, 8000);
+      sock = await connect(url, 8000, signal);
     } catch (e) {
       last = e;
       continue;
     }
     const r = new Relay(sock);
+    const onAbort = () => r.close();
+    signal?.addEventListener('abort', onAbort, { once: true });
     try {
-      return await fn(r);
+      if (signal?.aborted) throw new NwcError('RELAY', 'aborted');
+      const res = await fn(r);
+      if (signal?.aborted) throw new NwcError('RELAY', 'aborted');
+      return res;
     } finally {
+      signal?.removeEventListener('abort', onAbort);
       r.close();
     }
   }
@@ -265,15 +450,15 @@ async function readInfo(r: Relay, c: NwcConnection, ms: number): Promise<WalletI
   r.send(['REQ', sub, { kinds: [13194], authors: [c.wallet], limit: 1 }]);
   const m = await r.next((m) => m[1] === sub && (m[0] === 'EVENT' || m[0] === 'EOSE' || m[0] === 'CLOSED'), ms);
   r.send(['CLOSE', sub]);
-  const e = m?.[0] === 'EVENT' ? (m[2] as NostrEvent) : undefined;
-  if (!e || e.pubkey !== c.wallet || e.kind !== 13194 || !verifyEvent(e)) return undefined;
-  const enc = e.tags.find((t) => t[0] === 'encryption')?.[1];
-  return { methods: e.content.split(/[\s,]+/).filter(Boolean), encryption: enc ? enc.split(/\s+/) : ['nip04'] };
+  const e = m?.[0] === 'EVENT' && m[2] && typeof m[2] === 'object' ? (m[2] as NostrEvent) : undefined;
+  if (!e || !Array.isArray(e.tags) || typeof e.content !== 'string' || e.pubkey !== c.wallet || e.kind !== 13194 || !verifyEvent(e)) return undefined;
+  const enc = e.tags.find((t) => Array.isArray(t) && t[0] === 'encryption')?.[1];
+  return { methods: e.content.split(/[\s,]+/).filter(Boolean), encryption: typeof enc === 'string' && enc ? enc.split(/\s+/) : ['nip04'] };
 }
 
 /** What the wallet says it can do (for checking a connection when the customer saves it). */
-export function walletInfo(c: NwcConnection, connect: Connect = webSocketConnect): Promise<WalletInfo | undefined> {
-  return withRelay(c, connect, (r) => readInfo(r, c, 8000));
+export function walletInfo(c: NwcConnection, connect: Connect = webSocketConnect, signal?: AbortSignal): Promise<WalletInfo | undefined> {
+  return withRelay(c, connect, (r) => readInfo(r, c, 8000), signal);
 }
 
 /**
@@ -309,8 +494,16 @@ export function payInvoice(
     for (;;) {
       const m = await r.next((m) => m[0] === 'EVENT' && m[1] === sub, Math.max(0, deadline - Date.now()));
       if (!m) throw new NwcError('TIMEOUT', `no answer from the wallet within ${Math.round(timeoutMs / 1000)}s`);
-      const e = m[2] as NostrEvent;
-      if (e.pubkey !== c.wallet || e.kind !== 23195 || !verifyEvent(e) || !e.tags.some((t) => t[0] === 'e' && t[1] === req.id)) continue;
+      const e = m[2] && typeof m[2] === 'object' ? (m[2] as NostrEvent) : undefined;
+      if (
+        !e ||
+        !Array.isArray(e.tags) ||
+        typeof e.content !== 'string' ||
+        e.pubkey !== c.wallet ||
+        e.kind !== 23195 ||
+        !verifyEvent(e) ||
+        !e.tags.some((t) => Array.isArray(t) && t[0] === 'e' && t[1] === req.id)
+      ) continue;
       let res: any;
       try {
         const text = e.content.includes('?iv=')

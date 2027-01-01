@@ -8,7 +8,7 @@
 //
 //   NEWAPI_URL      new-api base, as the gateway reaches it (demo compose: http://new-api:3000)
 //   NEWAPI_USER_ID  the pool user's id
-//   NEWAPI_TOKEN    that user's personal access token (new-api → 个人设置 → 系统访问令牌)
+//   NEWAPI_TOKEN    that user's personal access token (new-api → Personal Settings → System Access Token)
 //   KEY_BASE_URL    endpoint shown with the key (default: new-api's ServerAddress + /v1)
 //
 // Exactly once: the token's name is derived from the order id. Before creating, we look it up by name, so
@@ -55,14 +55,185 @@ export interface ModelPrice {
   endpoints: string[]; // 'openai' | 'anthropic'
 }
 
-// new-api's vendor names are the operator's labels (some in Chinese); the page is English
-const VENDOR_NAMES: Record<string, string> = { 智谱: 'Zhipu GLM', 字节跳动: 'ByteDance', 阿里巴巴: 'Alibaba Qwen', 讯飞: 'iFlytek' };
+// Upstream new-api compatibility: translate upstream default Chinese vendor labels into English for /api/models.
+// Intentionally retained runtime mapping (verified in test/keyshop.test.ts).
+export const VENDOR_NAMES: Record<string, string> = { 智谱: 'Zhipu GLM', 字节跳动: 'ByteDance', 阿里巴巴: 'Alibaba Qwen', 讯飞: 'iFlytek' };
+
+export const MAX_ALIAS_SUFFIX_LEN = 256;
+const MAX_QUANTIFIER_BOUND = 100;
+
+/**
+ * Fail-closed static validator for `MODEL_ALIAS_SUFFIX`: enforces length cap and rejects
+ * ReDoS constructs (nested quantifiers, quantified alternations, lookarounds, backreferences,
+ * huge repetition bounds, and multi-wildcard backtracking).
+ */
+export function validateAliasSuffixPattern(raw: string): void {
+  if (raw.length > MAX_ALIAS_SUFFIX_LEN) {
+    throw new Error(`MODEL_ALIAS_SUFFIX exceeds maximum length (${MAX_ALIAS_SUFFIX_LEN})`);
+  }
+  type GroupFrame = { hasQuantifier: boolean; hasAlternation: boolean; branchDots: number; maxBranchDots: number };
+  const stack: GroupFrame[] = [{ hasQuantifier: false, hasAlternation: false, branchDots: 0, maxBranchDots: 0 }];
+  let inClass = false;
+  let lastAtom: { kind: 'none' | 'char' | 'dot' | 'group'; group?: GroupFrame } = { kind: 'none' };
+  let justQuantified = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inClass) {
+      if (ch === '\\') {
+        if (i + 1 >= raw.length) throw new Error('Invalid MODEL_ALIAS_SUFFIX regex: trailing escape');
+        i++;
+        continue;
+      }
+      if (ch === ']') {
+        inClass = false;
+        lastAtom = { kind: 'char' };
+        justQuantified = false;
+      }
+      continue;
+    }
+
+    if (ch === '\\') {
+      if (i + 1 >= raw.length) throw new Error('Invalid MODEL_ALIAS_SUFFIX regex: trailing escape');
+      const next = raw[i + 1];
+      if ((next >= '1' && next <= '9') || next === 'k') {
+        throw new Error('Unsafe MODEL_ALIAS_SUFFIX regex: backreferences are not allowed');
+      }
+      i++;
+      lastAtom = { kind: 'char' };
+      justQuantified = false;
+      continue;
+    }
+
+    if (ch === '[') {
+      inClass = true;
+      lastAtom = { kind: 'none' };
+      justQuantified = false;
+      continue;
+    }
+
+    if (ch === '(') {
+      if (raw[i + 1] === '?') {
+        const marker = raw[i + 2];
+        if (marker === '=' || marker === '!' || (marker === '<' && (raw[i + 3] === '=' || raw[i + 3] === '!'))) {
+          throw new Error('Unsafe MODEL_ALIAS_SUFFIX regex: lookarounds are not allowed');
+        }
+        if (marker === ':') {
+          i += 2;
+        } else if (marker === '<') {
+          const endName = raw.indexOf('>', i + 3);
+          if (endName === -1) throw new Error('Invalid MODEL_ALIAS_SUFFIX regex: unterminated group name');
+          i = endName;
+        } else {
+          const modMatch = raw.slice(i + 2).match(/^[ims]*(?:-[ims]*)?:/);
+          if (!modMatch) throw new Error('Invalid MODEL_ALIAS_SUFFIX regex: unsupported group syntax');
+          i += 1 + modMatch[0].length;
+        }
+      }
+      stack.push({ hasQuantifier: false, hasAlternation: false, branchDots: 0, maxBranchDots: 0 });
+      lastAtom = { kind: 'none' };
+      justQuantified = false;
+      continue;
+    }
+
+    if (ch === ')') {
+      if (stack.length <= 1) throw new Error('Invalid MODEL_ALIAS_SUFFIX regex: unbalanced ")"');
+      const popped = stack.pop()!;
+      const poppedDots = Math.max(popped.maxBranchDots, popped.branchDots);
+      const parent = stack[stack.length - 1];
+      if (popped.hasQuantifier) parent.hasQuantifier = true;
+      if (popped.hasAlternation) parent.hasAlternation = true;
+      if (poppedDots > 0) {
+        parent.branchDots += poppedDots;
+        if (parent.branchDots >= 2) {
+          throw new Error('Unsafe MODEL_ALIAS_SUFFIX regex: multiple unbounded wildcards in branch (ReDoS risk)');
+        }
+      }
+      lastAtom = { kind: 'group', group: popped };
+      justQuantified = false;
+      continue;
+    }
+
+    if (ch === '|') {
+      const top = stack[stack.length - 1];
+      top.hasAlternation = true;
+      top.maxBranchDots = Math.max(top.maxBranchDots, top.branchDots);
+      top.branchDots = 0;
+      lastAtom = { kind: 'none' };
+      justQuantified = false;
+      continue;
+    }
+
+    if (ch === '*' || ch === '+' || ch === '?' || ch === '{') {
+      if (ch === '?' && justQuantified) {
+        // Lazy modifier (*?, +?, ??, {m,n}?)
+        justQuantified = false;
+        lastAtom = { kind: 'none' };
+        continue;
+      }
+      let repeating = ch === '*' || ch === '+';
+      let unbounded = ch === '*' || ch === '+';
+      if (ch === '{') {
+        const rest = raw.slice(i);
+        const qm = rest.match(/^\{(\d+)(?:,(\d*))?\}/);
+        if (!qm) {
+          // Literal '{' in JS regex without valid brace quantifier
+          lastAtom = { kind: 'char' };
+          justQuantified = false;
+          continue;
+        }
+        const min = Number(qm[1]);
+        const hasComma = qm[0].includes(',');
+        const max = qm[2] ? Number(qm[2]) : (hasComma ? Infinity : min);
+        if (min > MAX_QUANTIFIER_BOUND || (Number.isFinite(max) && max > MAX_QUANTIFIER_BOUND) || max < min) {
+          throw new Error(`Unsafe MODEL_ALIAS_SUFFIX regex: quantifier bound exceeds ${MAX_QUANTIFIER_BOUND}`);
+        }
+        repeating = max > 1;
+        unbounded = !Number.isFinite(max);
+        i += qm[0].length - 1;
+      }
+      if (justQuantified || lastAtom.kind === 'none') {
+        throw new Error('Invalid MODEL_ALIAS_SUFFIX regex: unexpected quantifier');
+      }
+      if (repeating) {
+        if (lastAtom.kind === 'group' && lastAtom.group && (lastAtom.group.hasQuantifier || lastAtom.group.hasAlternation)) {
+          throw new Error('Unsafe MODEL_ALIAS_SUFFIX regex: nested quantifier or quantified alternation (ReDoS risk)');
+        }
+      }
+      // Mark ALL quantifiers (including optional `?` and `{0,1}` and lazy variants) so an outer
+      // repeating quantifier cannot wrap them into nested exponential backtracking (e.g. `(?:a?)+`).
+      for (const frame of stack) frame.hasQuantifier = true;
+      if (unbounded && lastAtom.kind === 'dot') {
+        const top = stack[stack.length - 1];
+        top.branchDots++;
+        if (top.branchDots >= 2) {
+          throw new Error('Unsafe MODEL_ALIAS_SUFFIX regex: multiple unbounded wildcards in branch (ReDoS risk)');
+        }
+      }
+      justQuantified = true;
+      continue;
+    }
+
+    lastAtom = { kind: ch === '.' ? 'dot' : 'char' };
+    justQuantified = false;
+  }
+
+  if (inClass) throw new Error('Invalid MODEL_ALIAS_SUFFIX regex: unterminated character class');
+  if (stack.length !== 1) throw new Error('Invalid MODEL_ALIAS_SUFFIX regex: unbalanced "("');
+}
 
 // MODEL_ALIAS_SUFFIX: regex of name suffixes the operator gives extra routes of one model (e.g. `-a$|-b$`). Such
 // aliases still work with a key, but the public lists (/api/models, /network) leave them out and show their calls
 // under the base name: they look like duplicates, and a suffix can name an upstream. Kept in env, not in the code.
 export function aliasSuffixFromEnv(env: NodeJS.ProcessEnv = process.env): RegExp | undefined {
-  return env.MODEL_ALIAS_SUFFIX ? new RegExp(env.MODEL_ALIAS_SUFFIX) : undefined;
+  const raw = env.MODEL_ALIAS_SUFFIX;
+  if (!raw) return undefined;
+  validateAliasSuffixPattern(raw);
+  try {
+    return new RegExp(raw);
+  } catch (e) {
+    throw new Error(`Invalid MODEL_ALIAS_SUFFIX regex: ${(e as Error).message}`);
+  }
 }
 
 /** alias → base name, for every name matching `suffix` whose base name is in the list too (else it isn't hidden). */
@@ -176,12 +347,29 @@ export class KeyShop {
       }
     }
     const missing = decideTopup(total(t), tp.base, tp.add);
+    let usedBefore: number | undefined;
     if (missing > 0) {
+      usedBefore = Number(t.used_quota);
       await this.api('PUT', '/api/token/', { ...t, remain_quota: Number(t.remain_quota) + missing });
       this.invalidatePool();
     }
     t = await this.token(tp.tokenId);
     if (!t) return undefined;
+    // Close the GET→PUT race against concurrent calls: if used_quota rose and total exceeded base + add,
+    // claw back only the overwritten call cost (never exceeding remain_quota or touching manual top-ups).
+    if (usedBefore !== undefined) {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const over = total(t) - (tp.base + tp.add);
+        const racedSpend = Number(t.used_quota) - usedBefore;
+        const clawback = over > 0 && racedSpend > 0 ? Math.min(over, racedSpend, Number(t.remain_quota)) : 0;
+        if (!(clawback > 0)) break;
+        usedBefore = Number(t.used_quota);
+        await this.api('PUT', '/api/token/', { ...t, remain_quota: Number(t.remain_quota) - clawback });
+        this.invalidatePool();
+        t = await this.token(tp.tokenId);
+        if (!t) return undefined;
+      }
+    }
     if (t.status === 4 && t.remain_quota > 0) {
       await this.api('PUT', '/api/token/?status_only=true', { id: tp.tokenId, status: 1 });
       this.invalidatePool();
@@ -206,17 +394,39 @@ export class KeyShop {
       const epoch = this.poolEpoch;
       const { quotaPerUnit, price } = await this.status();
       const self = await this.api('GET', '/api/user/self');
+      const selfQuota = Number(self?.quota);
+      if (!Number.isFinite(selfQuota)) throw new Error('key pool: invalid user quota');
       let owed = 0;
+      const seenIds = new Set<number>();
+      const maxPages = 1000;
+      let truncated = false;
       for (let p = 1, seen = 0; ; p++) {
         const d = await this.api('GET', `/api/token/?p=${p}&page_size=100`);
         const items: any[] = Array.isArray(d) ? d : (d?.items ?? []);
-        // status 1 enabled, 4 exhausted (≈0 left; a top-up turns it back on); 2 disabled and 3 expired can't spend
-        for (const t of items) if (!t.unlimited_quota && (t.status === 1 || t.status === 4)) owed += Math.max(0, Number(t.remain_quota));
+        // status 1 enabled, 4 exhausted (~0 left; a top-up turns it back on); 2 disabled and 3 expired can't spend
+        for (const t of items) {
+          if (typeof t?.id === 'number') {
+            if (seenIds.has(t.id)) continue;
+            seenIds.add(t.id);
+          }
+          if (!t.unlimited_quota && (t.status === 1 || t.status === 4)) {
+            const rem = Number(t.remain_quota);
+            if (!Number.isFinite(rem)) throw new Error('key pool: invalid token quota');
+            owed += Math.max(0, rem);
+          }
+        }
         seen += items.length;
-        if (items.length === 0 || seen >= Number(d?.total ?? 0) || p >= 100) break;
+        const hasTotal = !Array.isArray(d) && d?.total !== undefined && d?.total !== null && Number.isFinite(Number(d.total));
+        const total = hasTotal ? Number(d.total) : undefined;
+        if (items.length === 0 || (total !== undefined ? seen >= total : items.length < 100)) break;
+        if (p >= maxPages) {
+          truncated = true;
+          break;
+        }
       }
+      if (truncated) throw new Error('key pool pagination truncated (refusing to underestimate owed quota)');
       const money = (q: number) => (q / quotaPerUnit) * price;
-      const pool = { quota: money(Number(self.quota)), owed: money(owed), available: money(Number(self.quota) - owed) };
+      const pool = { quota: money(selfQuota), owed: money(owed), available: money(selfQuota - owed) };
       if (this.poolEpoch === epoch) {
         this.poolCache = { at: Date.now(), pool };
         return pool;
@@ -241,7 +451,9 @@ export class KeyShop {
     const now = Date.now();
     if (this.modelsCache && now - this.modelsCache.at < 5 * 60_000) return this.modelsCache.list;
     const r = await fetch(this.url + '/api/pricing', { signal: AbortSignal.timeout(10_000) });
-    const j = (await r.json()) as { data: any[]; vendors?: Array<{ id: number; name: string }>; group_ratio?: Record<string, number> };
+    if (!r.ok) throw new Error(`new-api /api/pricing: HTTP ${r.status}`);
+    const j = (await r.json()) as { data?: any[]; vendors?: Array<{ id: number; name: string }>; group_ratio?: Record<string, number> };
+    if (!Array.isArray(j?.data)) throw new Error('new-api /api/pricing: invalid response');
     const self = await this.api('GET', '/api/user/self');
     const group = String(self?.group || 'default');
     const { price } = await this.status();

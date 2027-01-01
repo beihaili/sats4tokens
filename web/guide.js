@@ -1,11 +1,11 @@
-// Interactive App Setup Guide (/guide & /guide/zh): live model defaults, optional local-only key preview,
+// Interactive App Setup Guide (/guide): live model defaults, optional local-only key preview,
 // OS switcher, DeepSeek & multi-model picker, and ready-to-copy configs for Claude Desktop, Claude Code,
 // Codex CLI, DeepSeek/Qwen/Gemini/Grok/MiniMax, CC Switch, OpenCode, OpenClaw, Cursor/Cline/Chatbox/Open WebUI,
 // SDKs, curl, and Image Generation.
 import {
   CC_DEFAULT, CC_SMALL, CODEX_DEFAULT, CHAT_DEFAULT,
   pickDefaultModel, pickSmallClaude, copyWithFeedback,
-} from '/setup.js?v=20261203';
+} from '/setup.js?v=20261226';
 
 function readBrandDataset(override) {
   const ds = override ?? (typeof document !== "undefined" ? document.documentElement?.dataset : undefined);
@@ -21,7 +21,7 @@ function resolveApiBase(base) {
     ? String(location.origin).replace(/\/+$/, "")
     : "";
   const raw = String(base || "").trim();
-  if (!raw) return origin ? `${origin}/v1` : "https://sats4tokens.example/v1";
+  if (!raw) return origin ? `${origin}/v1` : "https://sats4tokens.com/v1";
   return raw.replace(/\/+$/, "");
 }
 
@@ -106,20 +106,49 @@ export function pickImageModel(list = []) {
   return 'gpt-image-2';
 }
 
+function codeDoubleQuote(v) {
+  return String(v ?? '')
+    .replace(/[\x00-\x1f\x7f]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 function shellDoubleQuote(v) {
-  return String(v ?? '').replace(/[\\"$`]/g, '\\$&');
+  return String(v ?? '').replace(/[\x00-\x1f\x7f\\"$`]/g, (ch) =>
+    ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f ? ' ' : `\\${ch}`,
+  );
+}
+
+function escapeShellSingle(v) {
+  return String(v ?? '')
+    .replace(/[\x00-\x1f\x7f]/g, '')
+    .replace(/'/g, `'"'"'`);
 }
 
 function psSingleQuote(v) {
-  return String(v ?? '').replace(/'/g, "''");
+  return String(v ?? '').replace(/[\x00-\x1f\x7f']/g, (ch) => (ch === "'" ? "''" : ' '));
 }
 
+const TOML_ESC = {
+  '\\': '\\\\',
+  '"': '\\"',
+  '\b': '\\b',
+  '\t': '\\t',
+  '\n': '\\n',
+  '\f': '\\f',
+  '\r': '\\r',
+};
+
 function tomlString(v) {
-  return String(v ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return String(v ?? '').replace(/[\\"\x00-\x1f\x7f]/g, (ch) =>
+    TOML_ESC[ch] ?? `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
 }
 
 /**
- * Pure snippet builder shared by the /guide & /guide/zh UI and automated contract tests.
+ * Pure snippet builder shared by the /guide UI and automated contract tests.
  * Never embeds hardcoded operator domains — derives everything from `base` and `brand`.
  */
 export function buildGuideSnippets({
@@ -309,10 +338,10 @@ export function buildGuideSnippets({
   ].join('\n');
 
   const deepseekCurl = [
-    `curl ${apiBase}/chat/completions \\`,
+    `curl '${escapeShellSingle(apiBase)}/chat/completions' \\`,
     `  -H "Authorization: Bearer ${shellDoubleQuote(apiKey)}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -d '{"model":"${other}","messages":[{"role":"user","content":"Reply OK only"}],"max_tokens":32}'`,
+    `  -d '${escapeShellSingle(JSON.stringify({ model: other, messages: [{ role: 'user', content: 'Reply OK only' }], max_tokens: 32 }))}'`,
   ].join('\n');
 
   const deepseekPython = [
@@ -353,18 +382,80 @@ export function buildGuideSnippets({
     `Model:     ${other}`,
   ].join('\n');
 
+  const clineJson = JSON.stringify({
+    apiProvider: 'openai',
+    openAiBaseUrl: apiBase,
+    openAiApiKey: apiKey,
+    openAiModelId: other,
+    anthropicBaseUrl: apiRoot,
+    apiKey,
+    apiModelId: sonnet,
+  }, null, 2);
+
+  const pythonAnthropic = [
+    'import anthropic',
+    '',
+    'client = anthropic.Anthropic(',
+    `    base_url="${codeDoubleQuote(apiRoot)}",  # NO /v1`,
+    `    api_key="${codeDoubleQuote(apiKey)}",`,
+    '    timeout=120.0,',
+    ')',
+    '',
+    'msg = client.messages.create(',
+    `    model="${codeDoubleQuote(sonnet)}",`,
+    '    max_tokens=1024,',
+    '    system=[{"type": "text", "text": "Be concise.", "cache_control": {"type": "ephemeral"}}],',
+    '    messages=[{"role": "user", "content": "Reply OK only"}],',
+    ')',
+    'print(msg.content[0].text)',
+  ].join('\n');
+
+  const tsAnthropic = [
+    'import Anthropic from "@anthropic-ai/sdk";',
+    '',
+    'const client = new Anthropic({',
+    `  baseURL: "${codeDoubleQuote(apiRoot)}", // NO /v1`,
+    `  apiKey: "${codeDoubleQuote(apiKey)}",`,
+    '});',
+    '',
+    'const msg = await client.messages.create({',
+    `  model: "${codeDoubleQuote(sonnet)}",`,
+    '  max_tokens: 1024,',
+    '  system: [{ type: "text", text: "Be concise.", cache_control: { type: "ephemeral" } }],',
+    '  messages: [{ role: "user", content: "Reply OK only" }],',
+    '});',
+    'console.log(msg.content[0]);',
+  ].join('\n');
+
+  const curlX402 = [
+    '# 1) Create a $1 prepaid key order (Lightning, Cashu, or USDC/USDT)',
+    `ORDER=$(curl -s -X POST "${shellDoubleQuote(apiRoot)}/api/buy" \\`,
+    '  -H "Content-Type: application/json" \\',
+    `  -d '{"money":"1","currency":"usd"}')`,
+    '',
+    '# 2a) Mint Lightning BOLT11 invoice or 2b) swap Cashu token directly:',
+    `# curl -s -X POST "${shellDoubleQuote(apiRoot)}/api/order/<ID>/invoice"`,
+    `# curl -s -X POST "${shellDoubleQuote(apiRoot)}/api/order/<ID>/token" -H "Content-Type: application/json" -d '{"token":"cashuB..."}'`,
+    '',
+    '# 3) Poll order until apiKey appears, then call any of the 51 models:',
+    `curl -s "${shellDoubleQuote(apiBase)}/chat/completions" \\`,
+    `  -H "Authorization: Bearer ${shellDoubleQuote(apiKey)}" \\`,
+    '  -H "Content-Type: application/json" \\',
+    `  -d '${JSON.stringify({ model: other, messages: [{ role: 'user', content: 'Reply OK only' }] }).replace(/'/g, `'"'"'`)}'`,
+  ].join('\n');
+
   const curlOpenAI = [
-    `curl ${apiBase}/chat/completions \\`,
+    `curl '${escapeShellSingle(apiBase)}/chat/completions' \\`,
     `  -H "Authorization: Bearer ${shellDoubleQuote(apiKey)}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -d '{"model":"${other}","messages":[{"role":"user","content":"Reply OK only"}],"max_tokens":32}'`,
+    `  -d '${escapeShellSingle(JSON.stringify({ model: other, messages: [{ role: 'user', content: 'Reply OK only' }], max_tokens: 32 }))}'`,
   ].join('\n');
 
   const curlStreaming = [
-    `curl -N ${apiBase}/chat/completions \\`,
+    `curl -N '${escapeShellSingle(apiBase)}/chat/completions' \\`,
     `  -H "Authorization: Bearer ${shellDoubleQuote(apiKey)}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -d '{"model":"${other}","stream":true,"messages":[{"role":"user","content":"Count 1 to 5"}]}'`,
+    `  -d '${escapeShellSingle(JSON.stringify({ model: other, stream: true, messages: [{ role: 'user', content: 'Count 1 to 5' }] }))}'`,
   ].join('\n');
 
   const pythonOpenAI = [
@@ -400,18 +491,18 @@ export function buildGuideSnippets({
   ].join('\n');
 
   const curlAnthropic = [
-    `curl ${apiRoot}/v1/messages \\`,
+    `curl '${escapeShellSingle(apiRoot)}/v1/messages' \\`,
     `  -H "x-api-key: ${shellDoubleQuote(apiKey)}" \\`,
     '  -H "anthropic-version: 2023-06-01" \\',
     '  -H "Content-Type: application/json" \\',
-    `  -d '{"model":"${sonnet}","max_tokens":64,"messages":[{"role":"user","content":"Reply OK only"}]}'`,
+    `  -d '${escapeShellSingle(JSON.stringify({ model: sonnet, max_tokens: 64, messages: [{ role: 'user', content: 'Reply OK only' }] }))}'`,
   ].join('\n');
 
   const curlImage = [
-    `curl ${apiBase}/images/generations \\`,
+    `curl '${escapeShellSingle(apiBase)}/images/generations' \\`,
     `  -H "Authorization: Bearer ${shellDoubleQuote(apiKey)}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -d '{"model":"${img}","prompt":"A minimalist orange bitcoin icon on a dark background","size":"1024x1024","quality":"low","n":1}'`,
+    `  -d '${escapeShellSingle(JSON.stringify({ model: img, prompt: 'A minimalist orange bitcoin icon on a dark background', size: '1024x1024', quality: 'low', n: 1 }))}'`,
   ].join('\n');
 
   return {
@@ -434,11 +525,15 @@ export function buildGuideSnippets({
     deepseekPython,
     deepseekNode,
     openaiAppsFields,
+    clineJson,
+    pythonAnthropic,
+    tsAnthropic,
     curlAnthropic,
     curlOpenAI,
     curlStreaming,
     pythonOpenAI,
     nodeOpenAI,
+    curlX402,
     curlImage,
   };
 }
@@ -469,7 +564,6 @@ export function mountGuide() {
   if (!rootEl) return;
 
   const $ = (s) => document.querySelector(s);
-  const isZh = String(document.documentElement.lang || '').toLowerCase().startsWith('zh');
   const apiBase = document.documentElement.dataset.apiBaseUrlExplicit === '1' && document.documentElement.dataset.apiBaseUrl
     ? document.documentElement.dataset.apiBaseUrl
     : `${location.origin}/v1`;
@@ -601,13 +695,17 @@ export function mountGuide() {
 
     // OpenAI-compatible apps
     setField('oai-fields', s.openaiAppsFields);
+    setField('cline-json', s.clineJson);
 
     // SDKs, curl & images
+    setField('py-anthropic', s.pythonAnthropic);
+    setField('ts-anthropic', s.tsAnthropic);
     setField('curl-anthropic', s.curlAnthropic);
     setField('curl-openai', s.curlOpenAI);
     setField('curl-streaming', s.curlStreaming);
     setField('py-openai', s.pythonOpenAI);
     setField('node-openai', s.nodeOpenAI);
+    setField('curl-x402', s.curlX402);
     setField('curl-image', s.curlImage);
 
     // Model cheat sheet
@@ -621,15 +719,9 @@ export function mountGuide() {
     // Live indicator on customizer
     const status = $('#custom-key-status');
     if (status) {
-      if (isZh) {
-        status.textContent = state.key
-          ? '已使用你粘贴的 Key 本地填充（仅保留在当前浏览器，绝不上传服务器）。'
-          : '当前显示占位符 sk-your-key —— 在上方粘贴你的 Key 即可一键自动填入全部配置。';
-      } else {
-        status.textContent = state.key
-          ? 'Using your pasted key locally in this browser (never sent anywhere).'
-          : 'Showing placeholder sk-your-key — paste your key above to prefill every snippet.';
-      }
+      status.textContent = state.key
+        ? 'Using your pasted key locally in this browser (never sent anywhere).'
+        : 'Showing placeholder sk-your-key — paste your key above to prefill every snippet.';
     }
   }
 
@@ -708,14 +800,13 @@ export function mountGuide() {
   }
 
   // Wire all copy buttons via data-copy-target
-  const copyOpts = isZh ? { copied: '已复制 ✓', failed: '请手动选中复制' } : undefined;
   for (const btn of document.querySelectorAll('[data-copy-target]')) {
     btn.addEventListener('click', () => {
       const targetId = btn.dataset.copyTarget;
       const el = targetId ? document.getElementById(targetId) : null;
       if (!el) return;
       const source = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' ? el : (el.textContent || '').trim();
-      void copyWithFeedback(source, btn, copyOpts);
+      void copyWithFeedback(source, btn);
     });
   }
 
@@ -737,9 +828,15 @@ export function mountGuide() {
   setActiveApp(state.app, false);
   setOs(state.os);
 
-  // Hydrate model selectors from live /api/models
-  fetch('/api/models')
+  // Hydrate model selectors from live /api/models only when shop is enabled (fallback cleanly to canonical /catalog.json)
+  fetch('/api/shop')
     .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then((shopInfo) => (shopInfo && shopInfo.enabled
+      ? fetch('/api/models').then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      : null))
+    .then((live) => (Array.isArray(live) && live.length ? live : fetch('/catalog.json?v=20261226').then((c) => (c.ok ? c.json() : null))))
+    .catch(() => fetch('/catalog.json?v=20261226').then((c) => (c.ok ? c.json() : null)))
     .then((d) => {
       const list = Array.isArray(d) ? d : d?.models;
       if (!Array.isArray(list) || !list.length) return;

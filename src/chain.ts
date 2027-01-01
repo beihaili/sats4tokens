@@ -109,9 +109,13 @@ export function railsFromEnv(env: Record<string, string | undefined>): Rail[] {
         if (token !== 'USDT' && token !== 'USDC') throw new Error(`STABLE_EVM_CHAINS ${c.id}: only USDT/USDC (got ${token})`);
         const contract = typeof t === 'string' ? t : t!.contract;
         if (!isEvmAddress(contract)) throw new Error(`STABLE_EVM_CHAINS ${c.id}: bad ${token} contract`);
+        const decimals = typeof t === 'string' ? 6 : t!.decimals;
+        if (!Number.isInteger(decimals) || decimals < 2 || decimals > 30) {
+          throw new Error(`STABLE_EVM_CHAINS ${c.id}: bad ${token} decimals`);
+        }
         rails.push({
           id: `${c.id}-${token.toLowerCase()}`, net: c.id, netName: c.name, kind: 'evm', token, contract: contract.toLowerCase(),
-          decimals: typeof t === 'string' ? 6 : t!.decimals, address: evm.toLowerCase(), rpc: env[`STABLE_${k}_RPC`] || c.rpc,
+          decimals, address: evm.toLowerCase(), rpc: env[`STABLE_${k}_RPC`] || c.rpc,
           finalized: env[`STABLE_${k}_FINALIZED`] === '1',
           confirmations: num(env[`STABLE_${k}_CONFIRMATIONS`], c.confirmations), blockTimeS: c.blockTime || 2,
           maxRange: c.maxRange ?? 2000, explorer: c.explorer,
@@ -264,6 +268,17 @@ async function rpc(f: Fetch, url: string, method: string, params: unknown[]): Pr
 
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const MAX_PAGES = 5;
+const TRON_MAX_PAGES = 20;
+const MAX_CACHE_ENTRIES = 10_000;
+
+function cacheSet<K, V>(map: Map<K, V>, key: K, value: V): V {
+  if (!map.has(key) && map.size >= MAX_CACHE_ENTRIES) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+  return value;
+}
 
 /**
  * Lists incoming transfers on one rail since a time. Read-only. Remembers what can't change (a tx's block, a Solana
@@ -283,32 +298,58 @@ export class Scanner {
   }
 
   /** Transfers at or after `since` (ms). `done` = transfer keys the caller already counted (skipped, no lookups). */
-  scan(since: number, state: ScanState, done: Set<string>, now = Date.now()): Promise<Transfer[]> {
-    if (this.rail.kind === 'tron') return this.tron(since, done);
-    if (this.rail.kind === 'evm') return this.evm(since, state, done, now);
-    return this.solana(since, done);
+  scan(since: number, state: ScanState, done: Set<string>, now = Date.now(), minUnits = 1n): Promise<Transfer[]> {
+    const floor = minUnits > 0n ? minUnits : 1n;
+    if (this.rail.kind === 'tron') return this.tron(since, done, floor);
+    if (this.rail.kind === 'evm') return this.evm(since, state, done, now, floor);
+    return this.solana(since, done, floor);
   }
 
   // TronGrid: GET /v1/accounts/:addr/transactions/trc20 (only_to, our token contract) lists the transfers; a tx's block
   // comes from /wallet/gettransactioninfobyid (which also says whether it succeeded), the head from /wallet/getblock.
-  private async tron(since: number, done: Set<string>): Promise<Transfer[]> {
+  private async tron(since: number, done: Set<string>, minUnits: bigint): Promise<Transfer[]> {
     const r = this.rail;
     const base = r.rpc.replace(/\/+$/, '');
     const headers: Record<string, string> = r.apiKey ? { 'TRON-PRO-API-KEY': r.apiKey } : {};
-    const q = `only_to=true&contract_address=${r.contract}&min_timestamp=${since}&limit=200&order_by=block_timestamp,asc`;
+    const minTs = Math.max(0, Math.trunc(since));
+    const q = `only_to=true&contract_address=${r.contract}&min_timestamp=${minTs}&limit=200&order_by=block_timestamp,desc`;
     const items: any[] = [];
     let fingerprint = '';
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const j = await getJson(this.f, `${base}/v1/accounts/${r.address}/transactions/trc20?${q}${fingerprint ? `&fingerprint=${fingerprint}` : ''}`, { headers });
+    const seenFingerprints = new Set<string>();
+    for (let page = 0; page < TRON_MAX_PAGES; page++) {
+      const j = await getJson(this.f, `${base}/v1/accounts/${r.address}/transactions/trc20?${q}${fingerprint ? `&fingerprint=${encodeURIComponent(fingerprint)}` : ''}`, { headers });
       if (!j.success) throw new Error(`trongrid: ${j.error ?? 'not success'}`);
-      items.push(...(j.data ?? []));
-      fingerprint = j.meta?.fingerprint ?? '';
-      if (!fingerprint || (j.data ?? []).length < 200) break;
+      const pageItems: any[] = Array.isArray(j.data) ? j.data : [];
+      items.push(...pageItems);
+      fingerprint = typeof j.meta?.fingerprint === 'string' ? j.meta.fingerprint : '';
+      if (
+        !fingerprint ||
+        pageItems.length === 0 ||
+        seenFingerprints.has(fingerprint) ||
+        Number(pageItems.at(-1)?.block_timestamp ?? Infinity) < minTs
+      ) break;
+      seenFingerprints.add(fingerprint);
     }
-    const fresh = items.filter(
-      (it) => it.type === 'Transfer' && it.to === r.address && it.token_info?.address === r.contract && /^\d+$/.test(it.value ?? '')
-        && BigInt(it.value) > 0n && !done.has(it.transaction_id),
-    );
+    const seenTx = new Set<string>();
+    const fresh: any[] = [];
+    for (const it of items) {
+      const ts = Number(it?.block_timestamp);
+      if (
+        typeof it?.transaction_id !== 'string' ||
+        !it.transaction_id ||
+        seenTx.has(it.transaction_id) ||
+        it.type !== 'Transfer' ||
+        it.to !== r.address ||
+        it.token_info?.address !== r.contract ||
+        !Number.isFinite(ts) ||
+        ts <= 0 ||
+        !/^\d+$/.test(it.value ?? '') ||
+        BigInt(it.value) < minUnits ||
+        done.has(it.transaction_id)
+      ) continue;
+      seenTx.add(it.transaction_id);
+      fresh.push(it);
+    }
     if (!fresh.length) return [];
     const post = (path: string, body: unknown) => getJson(this.f, base + path, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const head = Number((await post('/wallet/getblock', { detail: false })).block_header?.raw_data?.number);
@@ -318,7 +359,9 @@ export class Scanner {
       let b = this.txBlock.get(it.transaction_id);
       if (!b) {
         const info = await post('/wallet/gettransactioninfobyid', { value: it.transaction_id });
-        if (info.blockNumber) this.txBlock.set(it.transaction_id, (b = { block: info.blockNumber, ok: info.receipt?.result === 'SUCCESS' }));
+        if (info.blockNumber && info.receipt?.result) {
+          b = cacheSet(this.txBlock, it.transaction_id, { block: info.blockNumber, ok: info.receipt.result === 'SUCCESS' });
+        }
       }
       if (b && !b.ok) continue; // reverted: no money moved
       out.push({
@@ -331,7 +374,7 @@ export class Scanner {
 
   // EVM: eth_getLogs for Transfer(…, to = us) on the token contract, from a durable cursor. The cursor stops below the
   // first unconfirmed block, so those are scanned again (and a reorged-out log simply isn't there any more).
-  private async evm(since: number, state: ScanState, done: Set<string>, now: number): Promise<Transfer[]> {
+  private async evm(since: number, state: ScanState, done: Set<string>, now: number, minUnits: bigint): Promise<Transfer[]> {
     const r = this.rail;
     const head = Number(await rpc(this.f, r.rpc, 'eth_blockNumber', []));
     if (!(head > 0)) throw new Error('eth_blockNumber: no head');
@@ -368,17 +411,33 @@ export class Scanner {
     }
     const out: Transfer[] = [];
     for (const l of logs) {
+      if (
+        !l ||
+        typeof l.transactionHash !== 'string' ||
+        typeof l.blockNumber !== 'string' ||
+        !/^0x[0-9a-f]+$/i.test(l.blockNumber) ||
+        typeof l.data !== 'string' ||
+        (l.data !== '0x' && !/^0x[0-9a-f]{1,64}$/i.test(l.data)) ||
+        !Array.isArray(l.topics) ||
+        l.topics.length < 3 ||
+        typeof l.topics[1] !== 'string' ||
+        l.topics[1].length < 66
+      ) continue;
       const key = `${l.transactionHash}:${Number(l.logIndex)}`;
-      if (l.removed || done.has(key) || String(l.address).toLowerCase() !== r.contract || String(l.topics?.[2]).toLowerCase() !== toTopic) continue;
+      if (l.removed || done.has(key) || String(l.address).toLowerCase() !== r.contract || String(l.topics[2]).toLowerCase() !== toTopic) continue;
       const units = BigInt(l.data === '0x' ? 0 : l.data);
-      if (units <= 0n) continue;
+      if (units < minUnits) continue;
       const bn = Number(l.blockNumber);
       let at = l.blockTimestamp ? Number(l.blockTimestamp) * 1000 : this.blockTime.get(bn);
       if (at === undefined) {
-        at = Number((await rpc(this.f, r.rpc, 'eth_getBlockByNumber', [hex(bn), false])).timestamp) * 1000;
-        this.blockTime.set(bn, at);
+        const blk = await rpc(this.f, r.rpc, 'eth_getBlockByNumber', [hex(bn), false]);
+        if (typeof blk?.timestamp !== 'string' || !/^0x[0-9a-f]+$/i.test(blk.timestamp)) {
+          throw new Error('eth_getBlockByNumber: missing block timestamp');
+        }
+        at = cacheSet(this.blockTime, bn, Number(blk.timestamp) * 1000);
       }
-      out.push({ rail: r.id, key, tx: l.transactionHash, units, at, confirmations: r.finalized && bn > safeTop ? 0 : head - bn + 1, need: r.confirmations, from: '0x' + String(l.topics[1]).slice(26) });
+      if (!Number.isFinite(at) || at <= 0) continue;
+      out.push({ rail: r.id, key, tx: l.transactionHash, units, at, confirmations: r.finalized && bn > safeTop ? 0 : head - bn + 1, need: r.confirmations, from: '0x' + l.topics[1].slice(26) });
     }
     state.cursor = Math.min(scanned, safeTop) + 1;
     state.catchingUp = scanned < safeTop;
@@ -387,7 +446,7 @@ export class Scanner {
 
   // Solana: getSignaturesForAddress on our token account (newest first, paged back to `since`), each new transaction
   // read once (jsonParsed) for what our account gained. Final = the signature's confirmationStatus is 'finalized'.
-  private async solana(since: number, done: Set<string>): Promise<Transfer[]> {
+  private async solana(since: number, done: Set<string>, minUnits: bigint): Promise<Transfer[]> {
     const r = this.rail;
     const sigs: any[] = [];
     let before: string | undefined;
@@ -404,9 +463,9 @@ export class Scanner {
       if (units === undefined) {
         const tx = await rpc(this.f, r.rpc, 'getTransaction', [s.signature, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 1 }]);
         if (!tx) continue; // not served yet: next pass
-        this.solAmount.set(s.signature, (units = this.received(tx)));
+        units = cacheSet(this.solAmount, s.signature, this.received(tx));
       }
-      if (units <= 0n) continue;
+      if (units < minUnits) continue;
       out.push({ rail: r.id, key: s.signature, tx: s.signature, units, at: s.blockTime * 1000, confirmations: s.confirmationStatus === 'finalized' ? 1 : 0, need: 1 });
     }
     return out;

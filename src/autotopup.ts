@@ -11,8 +11,9 @@
 // A lost answer ("unknown") keeps the order open until it expires, because the wallet may have paid it.
 // Money limits: `perDay` here (counts every auto order that may have been paid), and the budget the customer sets
 // on the connection in their wallet. 3 failures in a row pause it until the customer saves the settings again.
+import net from 'node:net';
 import type { LedgerData, Order } from './ledger.ts';
-import { parseNwc, NwcError, type NwcConnection } from './nwc.ts';
+import { isReservedHostName, parseNwc, NwcError, type NwcConnection } from './nwc.ts';
 
 export interface AutoTopup {
   nwc: string; // connection string: BEARER (spends the customer's wallet) — never to a page, the admin JSON or a log
@@ -45,7 +46,10 @@ const NOT_PAID = new Set(['RELAY', 'INSUFFICIENT_BALANCE', 'QUOTA_EXCEEDED', 'RA
 export function publicRelay(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === 'wss:' && u.hostname.includes('.') && !/^[\d.]+$/.test(u.hostname) && !u.hostname.includes(':') && u.hostname !== 'localhost';
+    const h = u.hostname.toLowerCase().replace(/\.+$/, '');
+    if (u.protocol !== 'wss:' || u.username || u.password || !h.includes('.') || net.isIP(h.replace(/^\[|\]$/g, '')) !== 0 || h.includes(':')) return false;
+    if (isReservedHostName(h)) return false;
+    return true;
   } catch {
     return false;
   }

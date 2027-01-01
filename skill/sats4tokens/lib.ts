@@ -52,6 +52,8 @@ export function classifyError(status: number, body: unknown): Verdict {
   const e: any = (body as any)?.error ?? body;
   const code = String(e?.code ?? e?.type ?? '');
   const msg = String(e?.message ?? (typeof body === 'string' ? body : ''));
+  // Upstream new-api compatibility: match both English and upstream localized Chinese quota-error strings
+  // emitted by new-api instances (intentionally retained runtime matchers; verified in test/skill.test.ts).
   if (code === 'insufficient_user_quota' || /insufficient user quota|用户额度不足/i.test(msg)) return 'pool-empty';
   if (code === 'pre_consume_token_quota_failed' || /token quota is not enough|令牌额度不足/i.test(msg)) return 'check-balance';
   // new-api answers a used-up key exactly like a wrong one ("Invalid token"); the shop tells them apart
@@ -304,7 +306,7 @@ export function configFrom(env: NodeJS.ProcessEnv): Config {
   const root = (env.S4T_BASE_URL ?? env.ANTHROPIC_BASE_URL ?? env.OPENAI_BASE_URL ?? '').replace(/\/+$/, '').replace(/\/v1$/, '');
   const num = (v: string | undefined, dflt: number) => (v && Number(v) > 0 ? Number(v) : dflt);
   return {
-    shop: (env.S4T_SHOP ?? 'https://sats4tokens.bhbtc.xyz').replace(/\/+$/, ''),
+    shop: (env.S4T_SHOP ?? 'https://sats4tokens.com').replace(/\/+$/, ''),
     key,
     baseUrl: root || undefined,
     pay: env.S4T_PAY === 'cashu' ? 'cashu' : 'lightning',

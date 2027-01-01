@@ -17,14 +17,41 @@ interface Stats {
 const KEEP_DAYS = 120;
 const MAX_REFS_PER_DAY = 50;
 
+const FORBIDDEN_REFS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'tostring',
+  'valueof',
+  'hasownproperty',
+  '__definegetter__',
+  '__definesetter__',
+  '__lookupgetter__',
+  '__lookupsetter__',
+]);
+
 /** A ref as it may be stored: short, lowercase [a-z0-9_-]; none → 'direct', anything else → 'other'. */
 export function cleanRef(ref: unknown): string {
   const r = String(ref ?? '').trim().toLowerCase();
   if (!r) return 'direct';
+  if (FORBIDDEN_REFS.has(r)) return 'other';
   return /^[a-z0-9_-]{1,24}$/.test(r) ? r : 'other';
 }
 
-export const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+const DAY_MS = 86_400_000;
+const dayCache = new Map<number, string>();
+
+export const dayOf = (ms: number): string => {
+  if (!Number.isFinite(ms)) return new Date(ms).toISOString().slice(0, 10);
+  const dayNum = Math.floor(ms / DAY_MS);
+  let cached = dayCache.get(dayNum);
+  if (cached === undefined) {
+    cached = new Date(dayNum * DAY_MS).toISOString().slice(0, 10);
+    if (dayCache.size >= 1024) dayCache.clear();
+    dayCache.set(dayNum, cached);
+  }
+  return cached;
+};
 
 export interface FunnelRow {
   day: string;
@@ -59,9 +86,11 @@ export class Funnel {
   }
 
   hit(ref: string, first: boolean, now: number): void {
-    const day = (this.data.days[dayOf(now)] ??= {});
-    if (!day[ref] && Object.keys(day).length >= MAX_REFS_PER_DAY) ref = 'other';
-    const c = (day[ref] ??= { views: 0, visitors: 0 });
+    const safeRef = cleanRef(ref);
+    const dk = dayOf(now);
+    const day = Object.hasOwn(this.data.days, dk) ? this.data.days[dk]! : (this.data.days[dk] = Object.create(null));
+    const key = !Object.hasOwn(day, safeRef) && Object.keys(day).length >= MAX_REFS_PER_DAY ? 'other' : safeRef;
+    const c = Object.hasOwn(day, key) ? day[key]! : (day[key] = { views: 0, visitors: 0 });
     c.views++;
     if (first) c.visitors++;
     this.dirty = true;
@@ -80,7 +109,9 @@ export class Funnel {
 
   /** Last `days` days, newest first: one row per (day, ref) that had views or key shop orders. */
   report(orders: Order[], days: number, now: number): FunnelRow[] {
-    const from = dayOf(now - (days - 1) * 86400_000);
+    const fromDayNum = Math.floor((now - (days - 1) * DAY_MS) / DAY_MS);
+    const fromMs = fromDayNum * DAY_MS;
+    const from = dayOf(fromMs);
     const rows = new Map<string, FunnelRow>();
     const row = (day: string, ref: string) => {
       const k = day + ' ' + ref;
@@ -92,8 +123,10 @@ export class Funnel {
       if (day < from) continue;
       for (const [ref, c] of Object.entries(refs)) Object.assign(row(day, ref), { views: c.views, visitors: c.visitors });
     }
-    for (const o of orders) {
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
       if (o.kind !== 'key' && o.kind !== 'keytopup') continue;
+      if (o.createdAt < fromMs) continue;
       const day = dayOf(o.createdAt);
       if (day < from) continue;
       const r = row(day, o.ref ?? 'direct');
@@ -108,20 +141,33 @@ export class Funnel {
 
   /** Orders of the last `days` days per payment method, most paid first. */
   methods(orders: Order[], days: number, now: number): MethodRow[] {
-    const from = dayOf(now - (days - 1) * 86400_000);
+    const fromDayNum = Math.floor((now - (days - 1) * DAY_MS) / DAY_MS);
+    const fromMs = fromDayNum * DAY_MS;
     const rows = new Map<string, MethodRow>();
     const row = (via: string) => {
       let r = rows.get(via);
       if (!r) rows.set(via, (r = { via, picked: 0, paid: 0, money: 0 }));
       return r;
     };
-    for (const o of orders) {
-      if (dayOf(o.createdAt) < from) continue;
-      const picked = new Set<string>(o.stable?.quotes.map((q) => q.rail) ?? []);
-      if (o.bitcoin) picked.add('bitcoin');
-      if (o.quote) picked.add('lightning');
-      if (o.paid) picked.add(o.paid.via);
-      for (const v of picked) row(v).picked++;
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      if (o.createdAt < fromMs) continue;
+      const quotes = o.stable?.quotes;
+      const paidVia = o.paid?.via;
+      if (!quotes || quotes.length === 0) {
+        if (o.bitcoin) row('bitcoin').picked++;
+        if (o.quote) row('lightning').picked++;
+        if (paidVia && (paidVia !== 'bitcoin' || !o.bitcoin) && (paidVia !== 'lightning' || !o.quote)) {
+          row(paidVia).picked++;
+        }
+      } else {
+        const picked = new Set<string>();
+        for (let j = 0; j < quotes.length; j++) picked.add(quotes[j].rail);
+        if (o.bitcoin) picked.add('bitcoin');
+        if (o.quote) picked.add('lightning');
+        if (paidVia) picked.add(paidVia);
+        for (const v of picked) row(v).picked++;
+      }
       if (o.state === 'PAID' && o.paid) {
         const r = row(o.paid.via);
         r.paid++;

@@ -7,7 +7,7 @@ quota_display_type=CUSTOM, but the custom amount is still typed in top-up units)
   - index.<h>.js   UI language = the visitor's own choice (localStorage) or English, never the browser's
                    (fallbackLng is en; upstream would show Chinese to every zh browser).
   - wallet chunk   the "Custom Amount" field is typed and shown in the display currency (€) instead of top-up
-                   units (1 unit = ¥1 = €0.1333 here): € ÷ rate → whole units, the "Pay" box shows the exact
+                   units (1 unit = €0.1333 at 7.5 units/€): € ÷ rate → whole units, the "Pay" box shows the exact
                    price. Minimum labels too. The rate is the wallet's own priceRatio prop (= Price).
   - hero chunk     home page animation: its made-up "cost $0.00093" line shows € instead of a hard-coded $.
 The rc.22 API Keys patch (a "Base URL" copy button) is gone: rc.46 has its own "API Addresses" button.

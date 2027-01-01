@@ -1,7 +1,7 @@
 // Operator page: balance + orders from /admin, inline-confirmed withdraw.
-// The key stays in the URL hash (#key=…) so it is not part of the static page URL request;
-// API calls currently pass it as ?key=… over HTTPS (matching server /admin handler).
-import { copyWithFeedback } from '/setup.js?v=20261203';
+// The key stays in the URL hash (#key=...) and is sent via the x-admin-key request header
+// so it does not appear in HTTP query strings or proxy access logs.
+import { copyWithFeedback } from '/setup.js?v=20261226';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -10,7 +10,7 @@ let loading = false;
 let withdrawing = false;
 let hasLoaded = false;
 let lastUpdated = '';
-const q = () => `key=${encodeURIComponent(key)}`;
+const adminHeaders = () => ({ 'x-admin-key': key });
 
 function hideDashboard() {
   hasLoaded = false;
@@ -78,7 +78,7 @@ async function load({ manual = false } = {}) {
     }
   }
   try {
-    const r = await fetchWithTimeout(`/admin?${q()}`, { cache: 'no-store' }, 12000);
+    const r = await fetchWithTimeout('/admin', { cache: 'no-store', headers: adminHeaders() }, 12000);
     if (r.status === 403) {
       key = ''; // stop polling with a wrong key
       hideDashboard();
@@ -249,7 +249,7 @@ $('#withdraw-yes').addEventListener('click', async () => {
   btn.disabled = true;
   $('#err').hidden = true;
   try {
-    const r = await fetchWithTimeout(`/admin/withdraw?${q()}`, { method: 'POST' }, 30000);
+    const r = await fetchWithTimeout('/admin/withdraw', { method: 'POST', headers: adminHeaders() }, 30000);
     const w = r.json;
     if (!r.ok || !w) throw new Error(w?.error || `HTTP ${r.status}`);
     $('#withdraw-confirm').hidden = true;

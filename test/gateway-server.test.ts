@@ -238,8 +238,8 @@ test('POST /api/buy serializes openTopups cap and reuse checks under concurrent 
     const [retryA, retryB, overA, overB] = await Promise.all([
       buy({ money: 10, currency: 'usd', key }),
       buy({ money: 10, currency: 'usd', key }),
-      buy({ money: 100, currency: 'cny', key }),
-      buy({ money: 500, currency: 'cny', key }),
+      buy({ money: 100, currency: 'eur', key }),
+      buy({ money: 500, currency: 'eur', key }),
     ]);
     assert.deepEqual(retryA, { status: 200, body: { id: existingId, reused: true } });
     assert.deepEqual(retryB, { status: 200, body: { id: existingId, reused: true } });
@@ -786,7 +786,7 @@ test('slow accountRate on POST /api/buy does not head-of-line block POST /submit
           pid: '1001',
           type: 'bitcoin',
           out_trade_no: 'HOL-ORDER-1',
-          notify_url: 'http://127.0.0.1:1/cb',
+          notify_url: 'https://merchant.example/cb',
           name: 'HOL test',
           money: '5.00',
         },
@@ -1644,7 +1644,7 @@ test('transient ledger.save() failure rolls back in-memory mutations in /api/buy
       pid: '1001',
       type: 'bitcoin',
       out_trade_no: 'ORD-ROLLBACK-1',
-      notify_url: 'http://127.0.0.1:1/cb',
+      notify_url: 'https://merchant.example/cb',
       name: 'Console topup',
       money: '5.00',
     }, 'synthetic')).toString();
@@ -1846,7 +1846,7 @@ test('slow poolLeft() on manual /api/buy and auto.tick() does not head-of-line b
   });
   const { url: base } = await app.listen(0, '127.0.0.1');
   const submit = async (n: string) => {
-    const params = signed({ pid: '1001', type: 'bitcoin', out_trade_no: 'POOL-HOL-' + n, notify_url: 'http://127.0.0.1:1/cb', name: 'x', money: '5.00' }, 'synthetic');
+    const params = signed({ pid: '1001', type: 'bitcoin', out_trade_no: 'POOL-HOL-' + n, notify_url: 'https://merchant.example/cb', name: 'x', money: '5.00' }, 'synthetic');
     const t0 = performance.now();
     const r = await fetch(base + '/submit.php', {
       method: 'POST',
@@ -2001,6 +2001,7 @@ test('freeChat disconnect during freeDesk.ready() refunds quota and skips upstre
 test('src/server.ts SIGTERM drains in-flight POST /api/buy to 200 with connection: close before exiting', async () => {
   const dir = mkdtempSync(join(tmpdir(), 's4t-sigterm-drain-'));
   let tokenHits = 0;
+  const warmupDone = deferred();
   const buyEntered = deferred();
   const stubApi = http.createServer(async (req, res) => {
     const u = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -2016,6 +2017,7 @@ test('src/server.ts SIGTERM drains in-flight POST /api/buy to 200 with connectio
       if (tokenHits === 1) {
         res.writeHead(500);
         res.end('{}');
+        warmupDone.resolve();
         return;
       }
       buyEntered.resolve();
@@ -2064,6 +2066,7 @@ test('src/server.ts SIGTERM drains in-flight POST /api/buy to 200 with connectio
       });
     });
 
+    await warmupDone.promise;
     const buyP = fetch(`http://127.0.0.1:${port}/api/buy`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

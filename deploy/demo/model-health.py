@@ -69,7 +69,7 @@ def api(method, path, headers, body=None):
         BASE + path,
         method=method,
         headers=headers,
-        data=None if body is None else json.dumps(body).encode(),
+        data=None if body is None else json.dumps(body, allow_nan=False).encode(),
     )
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.loads(r.read().decode())
@@ -118,7 +118,7 @@ def load_state():
 def save_state(state):
     tmp = STATE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=1, sort_keys=True)
+        json.dump(state, f, indent=1, sort_keys=True, allow_nan=False)
     os.replace(tmp, STATE)
 
 
@@ -144,7 +144,7 @@ def probe(model, key):
                 "max_tokens": 8,
                 "stream": True,
                 "messages": [{"role": "user", "content": "ping"}],
-            }).encode(),
+            }, allow_nan=False).encode(),
         )
     else:
         req = urllib.request.Request(
@@ -155,7 +155,7 @@ def probe(model, key):
                 "model": model,
                 "max_tokens": 8,
                 "messages": [{"role": "user", "content": "ping"}],
-            }).encode(),
+            }, allow_nan=False).encode(),
         )
     try:
         if not hasattr(PROBE_WORKER, "connection"):

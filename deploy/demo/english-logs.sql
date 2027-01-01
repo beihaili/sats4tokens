@@ -1,9 +1,11 @@
 -- English log lines for the EU relay. new-api writes a few log contents in hard-coded Chinese (top-ups,
--- redemption codes, sign-up/invite bonuses, check-in, 2FA) and LogQuota appends " 额度" to amounts; users read
+-- redemption codes, sign-up/invite bonuses, check-in, 2FA) and LogQuota appends a localized quota suffix; users read
 -- them on the Logs page. A BEFORE INSERT trigger rewrites them; the UPDATE at the end converts existing rows.
 -- Only top-up/manage/system logs (types 1/3/4) are touched, never consume logs (type 2, the hot path).
 -- Idempotent; sync-channels.sh applies it. Templates: new-api v1.0.0-rc.22 controller/topup.go, model/topup.go,
 -- model/redemption.go, model/user.go, controller/checkin.go, controller/twofa.go, controller/secure_verification.go.
+-- NOTE (upstream new-api compatibility): the CJK literals and fullwidth currency/colon patterns in the SQL body
+-- below are intentionally retained runtime translation matchers for hardcoded upstream new-api log rows.
 DROP TRIGGER IF EXISTS logs_en;
 DROP FUNCTION IF EXISTS logs_en;
 
@@ -12,9 +14,9 @@ CREATE FUNCTION logs_en(s LONGTEXT CHARSET utf8mb4) RETURNS LONGTEXT CHARSET utf
 BEGIN
   DECLARE m VARCHAR(64);
   IF s IS NULL OR CHAR_LENGTH(s) = LENGTH(s) THEN RETURN s; END IF; -- plain ASCII: nothing to translate
-  -- amounts: "€2.000000 额度" → "€2.00" (rounded, like the wallet); tokens display "123 点额度" → "123 tokens"
+  -- Upstream new-api compatibility: strip localized quota/token suffixes and round amounts to 2 decimals.
   SET s = REPLACE(REPLACE(s, ' 点额度', ' tokens'), ' 额度', '');
-  amounts: LOOP -- each pass rounds one distinct number after a currency symbol or "支付金额："
+  amounts: LOOP -- each pass rounds one distinct number after a currency symbol or upstream localized colon
     SET m = REGEXP_SUBSTR(s, '(?<=[€¥＄$¤：])[0-9]+[.][0-9]{3,}');
     IF m IS NULL THEN LEAVE amounts; END IF;
     SET s = REPLACE(s, m, ROUND(CAST(m AS DECIMAL(30, 6)), 2));

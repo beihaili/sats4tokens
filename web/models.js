@@ -1,4 +1,4 @@
-import { pickDefaultModel } from './setup.js?v=20261203';
+import { pickDefaultModel } from './setup.js?v=20261226';
 
 // Models & prices table (key shop): GET /api/models, grouped by vendor. Used by the buy page and the key page.
 // The buy page also gets a calculator: tick models, pick an amount, see how many tokens that key buys.
@@ -100,7 +100,7 @@ export async function renderModels(box, { calc, pick, data } = {}) {
       }
       const name = el('td', { className: 'name' });
       name.append(el('code', { textContent: m.model }));
-      // the Kiro-routed Opus models answer only Claude Code clients (a plain OpenAI/Anthropic SDK gets 403 upstream)
+      // legacy routes that accept Claude Code clients only (other SDKs get 403 upstream)
       if (CLAUDE_CODE_ONLY.has(m.model)) {
         name.append(el('span', { className: 'badge', textContent: 'Claude Code only', title: 'This route only accepts Claude Code clients; an OpenAI-compatible call gets 403 from the upstream.' }));
       }
@@ -118,7 +118,7 @@ export async function renderModels(box, { calc, pick, data } = {}) {
   }
   table.append(tbody);
 
-  // 59 models is a long list on a phone: search, a Claude Code filter, and bulk ticking for the calculator
+  // Long model lists need search, a Claude Code filter, and bulk ticking on a phone
   const tools = el('div', { className: 'mtools' });
   const search = el('input', { type: 'search', className: 'msearch', placeholder: `Search ${list.length} models…`, ariaLabel: 'Search models' });
   const count = el('span', { className: 'mcount', textContent: `${list.length} models` });

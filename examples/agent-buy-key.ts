@@ -9,7 +9,7 @@
 // No dependencies (Node ≥ 22).
 // Every step is safe to retry: re-POSTing the same token for the same order returns the same order, and the key
 // is created exactly once per paid order. Keep the order id: it is the capability, /pay/<id> shows the key again.
-const SHOP = (process.env.SHOP ?? 'https://sats4tokens.bhbtc.xyz').replace(/\/$/, '');
+const SHOP = (process.env.SHOP ?? 'https://sats4tokens.com').replace(/\/$/, '');
 const args = process.argv.slice(2);
 const t = args.indexOf('--topup');
 const topupKey = t >= 0 ? args.splice(t, 2)[1] : undefined;

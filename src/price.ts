@@ -107,5 +107,9 @@ export async function accountRate(
   const target = currency.toLowerCase();
   if (target === base) return 1;
   const [selected, baseRate] = await Promise.all([getUsd(target), getUsd(base)]);
-  return selected / baseRate;
+  const ratio = selected / baseRate;
+  if (!Number.isFinite(selected) || selected <= 0 || !Number.isFinite(baseRate) || baseRate <= 0 || !Number.isFinite(ratio) || ratio <= 0) {
+    throw new Error('Invalid exchange rate');
+  }
+  return ratio;
 }

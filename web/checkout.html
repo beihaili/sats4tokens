@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <title>Pay with Bitcoin · Sats4Tokens</title>
+  <title>Pay with USDC or Bitcoin · Sats4Tokens</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <link rel="stylesheet" href="/style.css?v=20261203">
+  <link rel="stylesheet" href="/style.css?v=20261226">
 </head>
 <body>
   <main class="checkout">
@@ -20,23 +20,23 @@
       </nav>
     </header>
     <div style="margin-bottom:14px">
-      <h1>⚡ Pay with Bitcoin</h1>
+      <h1>⚡ Pay with USDC, USDT, Lightning, or Cashu</h1>
       <p class="tag">No account. No KYC. No card.</p>
     </div>
     <section id="order" class="card">loading…</section>
     <section id="pay" class="card" hidden>
       <nav class="tabs" role="group" aria-label="Payment method">
         <button type="button" data-tab="ln" class="on" aria-pressed="true">⚡ Lightning</button>
+        <button type="button" data-tab="stable" id="stable-btn" aria-pressed="false" hidden>💵 USDC / USDT</button>
         <button type="button" data-tab="cashu" aria-pressed="false">🥜 Cashu ecash</button>
         <button type="button" data-tab="bitcoin" id="btc-btn" aria-pressed="false" hidden>₿ BTC on-chain</button>
-        <button type="button" data-tab="stable" id="stable-btn" aria-pressed="false" hidden>💵 USDT / USDC</button>
       </nav>
       <div id="tab-ln">
         <p id="ln-loading" class="hint">Generating Lightning invoice…</p>
         <div id="ln-fallback" class="inline-confirm" hidden>
           <p id="ln-err-msg"></p>
           <div class="row">
-            <button id="ln-to-stable" type="button" class="primary" hidden>Pay with USDT / USDC instead →</button>
+            <button id="ln-to-stable" type="button" class="primary" hidden>Pay with USDC / USDT instead →</button>
             <button id="ln-retry" type="button" class="btn-subtle">Retry Lightning</button>
           </div>
         </div>
@@ -94,14 +94,14 @@
       <div class="big">🔑 Your API key</div>
       <p class="hint">Capped at what you paid (plus any bonus). No account — this key is the account. <b>Bookmark this page</b>: it is your receipt, shows usage, and lets you top up.</p>
       <p class="hint">Stuck, or paid but no key? DM <a href="https://x.com/sats4tokens">@sats4tokens</a> or open an
-        <a href="https://github.com/beihaili/sats4tokens/issues">issue</a> — keep this page's link private.</p>
+        <a href="https://github.com/sats4tokens/sats4tokens/issues">issue</a> — keep this page's link private.</p>
       <textarea id="env" rows="3" readonly aria-label="Base URL and API key"></textarea>
       <div class="key-actions">
         <button id="copykey" type="button" class="primary">Copy API key</button>
         <button id="copyenv" type="button">Copy env vars</button>
       </div>
       <a id="chat-link" class="button" href="/" style="display: block; text-align: center; margin-top: 10px">💬 Chat with this key in your browser</a>
-      <div class="usage-head"><b>Set it up</b> <span class="hint">pick where you use the key, copy, paste · <a href="/guide">full app guide</a> (<a href="/guide/zh" lang="zh-CN">中文</a>)</span></div>
+      <div class="usage-head"><b>Set it up</b> <span class="hint">pick where you use the key, copy, paste · <a href="/guide">full app guide</a></span></div>
       <nav id="setup-tabs" class="tabs setup-tabs" aria-label="Where you use the key"></nav>
       <p id="setup-hint" class="hint"></p>
       <textarea id="setup" rows="7" readonly spellcheck="false" aria-label="Setup"></textarea>
@@ -116,7 +116,7 @@
       <p id="nocalls" class="hint">No calls yet.</p>
       <div id="topup" class="topup">
         <div class="usage-head"><b>Top up this key</b> <span class="hint">same key, more balance</span></div>
-        <label class="auto-row hint">Currency <select id="topup-currency" aria-label="Payment currency"><option value="eur">EUR €</option><option value="usd">USD $</option><option value="cny">CNY ¥</option></select></label>
+        <label class="auto-row hint">Currency <select id="topup-currency" aria-label="Payment currency"><option value="usd">USD $</option><option value="eur">EUR €</option></select></label>
         <div id="topup-amounts" class="amounts"></div>
         <p id="topup-msg" class="hint" hidden></p>
         <ul id="topups" class="hint" hidden></ul>
@@ -150,6 +150,6 @@
     </section>
     <p id="support" class="hint support" hidden><span></span> <a target="_blank" rel="noopener">Ask us on Telegram</a></p>
   </main>
-  <script type="module" src="/checkout.js?v=20261207"></script>
+  <script type="module" src="/checkout.js?v=20261226"></script>
 </body>
 </html>

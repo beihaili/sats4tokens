@@ -161,7 +161,7 @@ fi
 # 7) admin summary (key read from .env, sent to curl on stdin, never printed or in argv)
 K=$(read_env ADMIN_KEY)
 [ -n "$K" ] || K=$(read_env EPAY_KEY)
-A=$(printf 'url = "http://127.0.0.1:8531/admin?key=%s"\n' "$K" | curl -s -m 15 -K -)
+A=$(printf 'url = "http://127.0.0.1:8531/admin"\nheader = "x-admin-key: %s"\n' "$K" | curl -s -m 15 -K -)
 unset K
 S=$(python3 -c '
 import json, sys, time

@@ -59,16 +59,13 @@ export function savePlan(plan) {
 }
 
 /** Remember and infer the buyer's preferred display/payment currency across pages. */
-export function preferredCurrency(allowed = ['eur', 'usd', 'cny']) {
+export function preferredCurrency(allowed = ['usd', 'eur']) {
   const ok = (c) => typeof c === 'string' && allowed.includes(c.toLowerCase()) ? c.toLowerCase() : '';
   try {
     const saved = ok(localStorage.getItem('s4t-currency'));
     if (saved) return saved;
   } catch {}
-  const lang = String(navigator.language || '').toLowerCase();
-  if (lang.startsWith('zh') && ok('cny')) return 'cny';
-  if ((lang === 'en-us' || lang.endsWith('-us')) && ok('usd')) return 'usd';
-  return ok('eur') || allowed[0] || 'eur';
+  return ok('usd') || allowed[0] || 'usd';
 }
 
 export function rememberCurrency(currency) {

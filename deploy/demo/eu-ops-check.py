@@ -410,7 +410,7 @@ def main() -> int:
     report["failures"] = fails
 
     if args.json:
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+        print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
     else:
         print(f"== EU ops check {report['captured_at']} ==")
         print(f"  verdict: {verdict}")

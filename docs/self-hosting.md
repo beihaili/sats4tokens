@@ -53,7 +53,7 @@ customer ──► reverse proxy ──┬── /v1/*  ──► new-api :3000 
 | `KEY_BONUS` | | Legacy 2/5 API and existing NWC bonus configuration. Manual offers use 1/10/100/500 with 0/5/10/10 percent. |
 | `AUTO_TOPUP_EVERY_S` | | key shop: how often keys with auto top-up (Nostr Wallet Connect) get their balance checked, default `60` |
 | `KEY_BASE_URL` | | endpoint shown with each key, e.g. `https://shop.example.com/v1` (default: new-api's server address + `/v1`) |
-| `FIAT` | key shop | order currency, e.g. `eur`; must be the currency of new-api's top-up price `Price` (below); default `cny` |
+| `FIAT` | key shop | order currency, e.g. `eur` or `usd`; must match the currency of new-api's top-up price `Price` (below) |
 | `MINT_URL` | yes | the mint; default `https://testnut.cashu.space` (test mint, fake sats) |
 | `EPAY_KEY` | yes | signing key for top-ups (below). Set a long random string even if you don't use top-ups |
 | `EPAY_PID` | | merchant id for top-ups, default `1001` |
@@ -233,7 +233,7 @@ a Bitcoin button on new-api's top-up page. In new-api → payment settings:
 new-api redirects the customer to the gateway's `/submit.php` with a signed form; the customer pays on the same
 checkout page; the gateway then calls new-api's signed callback until new-api confirms. new-api charges
 `units × Price` for a top-up and only accepts whole units, so set `Price` in the gateway's `FIAT`: e.g. with
-model prices in CNY (1 unit = ¥1) and `FIAT=eur`, `Price` = 0.1333 (€1 = ¥7.5). The key shop uses the same
+`FIAT=eur` at 7.5 quota units per €1, set `Price` = `0.1333`. The key shop uses the same
 `Price` (a €1 key holds 7.5 units), so a key costs what the same top-up would. To show prices in that currency
 in new-api too, set its display to custom with the symbol and the same rate.
 
@@ -291,7 +291,7 @@ the authenticated admin order data. Bitcoin funds remain in the wallet.
 
 
 Manual currency conversion uses independent cached USD cross rates. For offline
-testing, USD_PER_EUR and USD_PER_CNY provide explicit rates. USD_PER_FIAT applies
+testing, `USD_PER_EUR` (or `USD_PER_<FIAT>`) provides explicit rates. `USD_PER_FIAT` applies
 only to the account currency. Keep FIAT aligned with the upstream account unit.
 The deployment compose file forwards the four BTC wallet settings. Existing
 auto top-up amounts and daily caps continue in account currency.
@@ -305,7 +305,7 @@ or contains private keys. Readiness needs getblockchaininfo and getwalletinfo RP
 
 One gateway ledger can serve several merchants. Keep the existing `EPAY_PID` / `EPAY_KEY`
 as the primary merchant. `EPAY_MERCHANTS` is a JSON array of additional merchants:
-`[{"pid":"1002","key":"<independent secret of at least 32 characters>","fiat":"cny","notifyUrl":"https://relay.example/api/user/epay/notify","returnUrl":"https://relay.example/usage-logs"}]`.
+`[{"pid":"1002","key":"<independent secret of at least 32 characters>","fiat":"usd","notifyUrl":"https://relay.example/api/user/epay/notify","returnUrl":"https://relay.example/usage-logs"}]`.
 Do not commit this value. Extra merchants require exact HTTPS callback and return URLs.
 `EPAY_NOTIFY_URL` / `EPAY_RETURN_URL` optionally pin the primary merchant endpoints too.
 Order idempotency is scoped by merchant id; callbacks use that merchant's key. BTC quotes

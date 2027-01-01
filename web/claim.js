@@ -1,6 +1,6 @@
 // Trial key for bitcoin holders: address → message to sign (from the gateway) → signature → a paid key order, whose
 // /pay/ page shows the key. The gateway checks the signature and the address's coins at its snapshot block.
-import { USES, savePlan, pickDefaultModel, copyWithFeedback } from '/setup.js?v=20261203';
+import { USES, savePlan, pickDefaultModel, copyWithFeedback } from '/setup.js?v=20261226';
 const $ = (s) => document.querySelector(s);
 
 let liveModels = [];
@@ -75,7 +75,7 @@ async function rules() {
   ]);
   liveModels = Array.isArray(models) ? models : [];
   if (!r.enabled) {
-    $('#rules').innerHTML = 'Trial keys aren\'t on right now. <a href="/buy">Buy a key from €1 instead →</a>';
+    $('#rules').innerHTML = 'Trial keys aren\'t on right now. <a href="/buy">Buy a key from $1 / €1 instead →</a>';
     return;
   }
   const btc = (r.minSats / 1e8).toLocaleString('en', { maximumFractionDigits: 8 });

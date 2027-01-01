@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { MintInfo, Wallet } from '@cashu/cashu-ts';
+import { execFileSync } from 'node:child_process';
+import { Amount, getDecodedToken, serializeProofs, type MintInfo, type Wallet } from '@cashu/cashu-ts';
 import { Gateway, mintProblems } from '../src/gateway.ts';
 import { Ledger, makeKeyOrder } from '../src/ledger.ts';
 
@@ -76,6 +77,7 @@ test('Gateway.open: strict mode throws on unreachable mint, degraded mode starts
     assert.equal(await gw.tryReconnectMint(Date.now()), true);
     assert.equal(gw.mintReady, true);
     assert.equal(gw.mintError, undefined);
+    gw.close();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -101,7 +103,7 @@ test('Gateway rolls back beginSettle and finishSettle when write-ahead save() th
       checkMintQuoteBolt11: async (q: string) => ({ quote: q, state: quotes.get(q)!.state }),
       prepareMint: async (_m: string, amount: number, q: { quote: string }, _u: unknown, o: { counter: number }) => ({
         quoteId: q.quote,
-        amount,
+        amount: Amount.from(amount),
         counter: o.counter,
         outputData: [{ blindedMessage: { id: '00aa' } }],
       }),
@@ -161,23 +163,182 @@ test('Gateway rolls back beginSettle and finishSettle when write-ahead save() th
     await gw1.tick();
     assert.equal(completeMintCalls, 1);
     assert.equal(new Ledger(file).order(a.id)!.state, 'SETTLING');
+    gw1.close();
 
     const l2 = new Ledger(file);
     const gw2 = await Gateway.open(l2, 'https://mint.example', new Uint8Array(32), { createWallet: () => fakeWallet });
-    await gw2.tick();
-    assert.equal(l2.order(a.id)!.state, 'PAID');
-    assert.equal(gw2.balance(), a.sats);
+    try {
+      await gw2.tick();
+      assert.equal(l2.order(a.id)!.state, 'PAID');
+      assert.equal(gw2.balance(), a.sats);
 
-    const b = makeKeyOrder('7', { fiat: 'eur', btcPrice: 100_000, now: Date.now(), ttlMs: 1_800_000 });
-    l2.data.orders.push(b);
-    l2.save();
-    await gw2.ensureQuote(b.id);
-    quotes.get(b.quote!.id)!.state = 'PAID';
-    (gw2 as any).lastQuoteCheck = 0;
-    await gw2.tick();
-    assert.equal(l2.order(b.id)!.state, 'PAID');
-    assert.equal(gw2.balance(), a.sats + b.sats);
+      const b = makeKeyOrder('7', { fiat: 'eur', btcPrice: 100_000, now: Date.now(), ttlMs: 1_800_000 });
+      l2.data.orders.push(b);
+      l2.save();
+      await gw2.ensureQuote(b.id);
+      quotes.get(b.quote!.id)!.state = 'PAID';
+      (gw2 as any).lastQuoteCheck = 0;
+      await gw2.tick();
+      assert.equal(l2.order(b.id)!.state, 'PAID');
+      assert.equal(gw2.balance(), a.sats + b.sats);
+    } finally {
+      gw2.close();
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Gateway.withdrawAsToken: enforces O_NOFOLLOW|O_EXCL, 0600 mode, same-ms uniqueness, fsync before wipe, and preserves proofs on failure', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's4t-gw-withdraw-'));
+  const ledgerFile = path.join(dir, 'ledger.json');
+  const outDir = path.join(dir, 'withdrawals');
+  const fakeWallet = {
+    loadMint: async () => {},
+    getMintInfo: () => info([7, 9]),
+    on: { mintQuoteUpdates: async () => () => {} },
+  } as unknown as Wallet;
+  const makeProofs = (amount: number, tag: string) =>
+    serializeProofs([
+      {
+        id: '009a1f293253e41e',
+        amount: Amount.from(amount),
+        secret: `secret-${tag}`,
+        C: '02' + '1'.repeat(64),
+      },
+    ]);
+
+  const origOpenSync = fs.openSync;
+  const origFsyncSync = fs.fsyncSync;
+  const origDateNow = Date.now;
+  let gw: Gateway | undefined;
+  try {
+    const ledger = new Ledger(ledgerFile);
+    ledger.data.proofs = makeProofs(128, 'first');
+    ledger.save();
+    gw = await Gateway.open(ledger, 'https://mint.example', new Uint8Array(32), { createWallet: () => fakeWallet });
+
+    // 1. Reject symlink withdrawal directory and preserve proofs.
+    const realTargetDir = path.join(dir, 'real-dir');
+    fs.mkdirSync(realTargetDir, { mode: 0o755 });
+    const symlinkDir = path.join(dir, 'link-dir');
+    fs.symlinkSync(realTargetDir, symlinkDir);
+    await assert.rejects(() => gw!.withdrawAsToken(symlinkDir), /non-symlink directory/);
+    assert.equal(ledger.data.proofs.length, 1);
+    assert.deepEqual(fs.readdirSync(realTargetDir), []);
+
+    // 2. Reject symlink file open (ELOOP) and verify O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW + 0o600 flags.
+    const seenOpenFlags: number[] = [];
+    const seenOpenModes: (fs.Mode | undefined)[] = [];
+    const canary = path.join(dir, 'canary.txt');
+    fs.writeFileSync(canary, 'KEEP-INTACT', { mode: 0o644 });
+    const preSymlink = path.join(outDir, 'withdraw-1700000000000-fixed.txt');
+    fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
+    fs.symlinkSync(canary, preSymlink);
+
+    let forceSymlinkError = true;
+    (fs as any).openSync = (p: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => {
+      if (String(p).includes('withdraw-')) {
+        seenOpenFlags.push(flags as number);
+        seenOpenModes.push(mode);
+        if (forceSymlinkError) {
+          const err = Object.assign(new Error(`ELOOP: too many levels of symbolic links, open '${preSymlink}'`), { code: 'ELOOP' });
+          throw err;
+        }
+      }
+      return origOpenSync(p, flags, mode);
+    };
+    await assert.rejects(() => gw!.withdrawAsToken(outDir), /ELOOP/);
+    assert.equal(fs.readFileSync(canary, 'utf8'), 'KEEP-INTACT');
+    assert.equal(fs.statSync(canary).mode & 0o777, 0o644);
+    assert.equal(ledger.data.proofs.length, 1);
+    assert.ok(seenOpenFlags.length === 1);
+    assert.equal(seenOpenFlags[0] & fs.constants.O_CREAT, fs.constants.O_CREAT);
+    assert.equal(seenOpenFlags[0] & fs.constants.O_EXCL, fs.constants.O_EXCL);
+    assert.equal(seenOpenFlags[0] & fs.constants.O_WRONLY, fs.constants.O_WRONLY);
+    assert.equal(seenOpenFlags[0] & fs.constants.O_NOFOLLOW, fs.constants.O_NOFOLLOW);
+    assert.equal(seenOpenModes[0], 0o600);
+    forceSymlinkError = false;
+
+    // 3. Failure during fs.fsyncSync preserves proofs and cleans up partial file.
+    let failFsync = true;
+    const events: string[] = [];
+    (fs as any).fsyncSync = (fd: number) => {
+      if (failFsync) throw new Error('EIO fsync failed');
+      const st = fs.fstatSync(fd);
+      events.push(st.isDirectory() ? 'fsync:dir' : 'fsync:file');
+      return origFsyncSync(fd);
+    };
+    await assert.rejects(() => gw!.withdrawAsToken(outDir), /EIO fsync failed/);
+    assert.equal(ledger.data.proofs.length, 1);
+    assert.deepEqual(fs.readdirSync(outDir), ['withdraw-1700000000000-fixed.txt']);
+    failFsync = false;
+
+    // 4. Failure during ledger.save() restores in-memory proofs (file remains durable on disk).
+    const origSave = ledger.save.bind(ledger);
+    let failSaveOnce = true;
+    ledger.save = () => {
+      events.push('ledger:save');
+      if (failSaveOnce) {
+        failSaveOnce = false;
+        throw new Error('ENOSPC ledger save');
+      }
+      origSave();
+    };
+    await assert.rejects(() => gw!.withdrawAsToken(outDir), /ENOSPC ledger save/);
+    assert.equal(ledger.data.proofs.length, 1, 'proofs must be restored when ledger.save() throws');
+    assert.deepEqual(events, ['fsync:file', 'fsync:dir', 'ledger:save'], 'file and dir fsync must happen before ledger.save()');
+
+    // Clean outDir before testing two same-ms withdrawals.
+    for (const f of fs.readdirSync(outDir)) fs.unlinkSync(path.join(outDir, f));
+
+    // 5. Two same-millisecond withdrawals produce distinct 0o600 files containing each token.
+    Date.now = () => 1_700_000_000_000;
+    events.length = 0;
+    const w1 = await gw!.withdrawAsToken(outDir);
+    assert.equal(w1.sats, 128);
+    assert.equal(ledger.data.proofs.length, 0);
+    assert.deepEqual(events, ['fsync:file', 'fsync:dir', 'ledger:save', 'fsync:file', 'fsync:dir']);
+
+    ledger.data.proofs = makeProofs(256, 'second');
+    ledger.save();
+    events.length = 0;
+    const w2 = await gw!.withdrawAsToken(outDir);
+    assert.equal(w2.sats, 256);
+    assert.notEqual(w1.file, w2.file, 'same-ms withdrawals must not overwrite each other');
+    assert.equal(fs.statSync(w1.file).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(w2.file).mode & 0o777, 0o600);
+    assert.equal(getDecodedToken(fs.readFileSync(w1.file, 'utf8').trim(), ['009a1f293253e41e']).proofs[0].amount.toNumber(), 128);
+    assert.equal(getDecodedToken(fs.readFileSync(w2.file, 'utf8').trim(), ['009a1f293253e41e']).proofs[0].amount.toNumber(), 256);
+    assert.deepEqual(fs.readdirSync(outDir).sort(), [path.basename(w1.file), path.basename(w2.file)].sort());
+    assert.deepEqual(events, ['fsync:file', 'fsync:dir', 'ledger:save', 'fsync:file', 'fsync:dir']);
+  } finally {
+    Date.now = origDateNow;
+    (fs as any).openSync = origOpenSync;
+    (fs as any).fsyncSync = origFsyncSync;
+    gw?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('deploy/demo/sync-channels.sh escapes backslashes before quotes, avoids argv password & || true, and traps seed cleanup', () => {
+  const scriptPath = path.resolve(import.meta.dirname, '..', 'deploy', 'demo', 'sync-channels.sh');
+  const script = fs.readFileSync(scriptPath, 'utf8');
+
+  assert.equal(script.includes('-p"$MYSQL_ROOT_PASSWORD"'), false, 'must pass MySQL password via MYSQL_PWD, never CLI argv');
+  assert.match(script, /trap 'rm -f seed\/channels\.sql seed\/options\.sql seed\/demo-options\.sql' EXIT INT TERM/);
+  assert.equal(/grep -v 'Using a password' \|\| true/.test(script), false, 'must not swallow main SQL load errors with || true');
+
+  const noticeMatch = script.match(/if \[ -s secrets\/eu-notice\.md \]; then\s+q Notice "\$\((.+?)\)"\s+fi/);
+  assert.ok(noticeMatch, 'eu-notice.md SQL escaping snippet missing');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 's4t-sync-esc-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'secrets'));
+    fs.writeFileSync(path.join(tmpDir, 'secrets', 'eu-notice.md'), "hello\\'world\ntrail\\", 'utf8');
+    const expr = noticeMatch[1];
+    const escaped = execFileSync('/bin/sh', ['-eu', '-c', `cd "$1" && ${expr}`, '--', tmpDir], { encoding: 'utf8' });
+    assert.equal(escaped, "hello\\\\''world\ntrail\\\\");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

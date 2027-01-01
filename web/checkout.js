@@ -1,8 +1,8 @@
 // Checkout page: polls /api/order/:id, shows the lightning invoice, takes a pasted cashu token, or shows the address and
 // exact amount for a USDT/USDC transfer on the network the buyer picks.
-import { loadModels, renderModels, money } from '/models.js?v=20261203';
-import { mountShop } from '/shop.js?v=20261203';
-import { USES, setupFor, loadPlan, copyWithFeedback, pickDefaultModel, pickSmallClaude } from '/setup.js?v=20261203';
+import { loadModels, renderModels, money } from '/models.js?v=20261226';
+import { mountShop } from '/shop.js?v=20261226';
+import { USES, setupFor, loadPlan, copyWithFeedback, pickDefaultModel, pickSmallClaude } from '/setup.js?v=20261226';
 const id = location.pathname.split('/').pop();
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -87,9 +87,10 @@ function render(o) {
     $('#done-detail').textContent = o.stable?.hold
       ? `${paidText(o)} That is less than this top-up needs, so it was not credited automatically. Keep this page's URL (don't post it publicly) and contact us: we credit or refund it by hand.`
       : `${paidText(o)} Your balance is being credited.`;
-    $('#back').hidden = !o.returnUrl;
-    $('#back').href = o.returnUrl;
-    if (o.returnUrl && !redirectTimer) redirectTimer = setTimeout(() => (location.href = o.returnUrl), 5000);
+    const safeReturn = /^https?:\/\//i.test(o.returnUrl ?? '') ? o.returnUrl : '';
+    $('#back').hidden = !safeReturn;
+    $('#back').href = safeReturn;
+    if (safeReturn && !redirectTimer) redirectTimer = setTimeout(() => (location.href = safeReturn), 5000);
     return;
   }
   if (o.state === 'EXPIRED') {
@@ -106,7 +107,7 @@ function render(o) {
   $('#pay').hidden = false;
   // first render picks the tab: #cashu / #ln in the URL wins, else the gateway's CHECKOUT_TAB
   document.querySelector('[data-tab="cashu"]').hidden = o.cashuEnabled === false;
-  $('#stable-btn').textContent = o.cashuEnabled === false ? '💵 USDC' : '💵 USDT / USDC';
+  $('#stable-btn').textContent = o.cashuEnabled === false ? '💵 USDC' : '💵 USDC / USDT';
   $('#stable-btn').hidden = !o.rails?.length; // only networks the gateway has an address for
   $('#btc-btn').hidden = !o.bitcoinEnabled && !o.bitcoin;
   if (o.bitcoin) {
@@ -129,7 +130,7 @@ function render(o) {
     $('#ln-err-msg').textContent = lnErr;
     const toStable = $('#ln-to-stable');
     toStable.hidden = !o.rails?.length;
-    toStable.textContent = o.cashuEnabled === false ? 'Pay with USDC instead →' : 'Pay with USDT / USDC instead →';
+    toStable.textContent = o.cashuEnabled === false ? 'Pay with USDC instead →' : 'Pay with USDC / USDT instead →';
   }
   if (o.invoice && o.invoice !== shownInvoice) {
     shownInvoice = o.invoice;

@@ -85,49 +85,111 @@ function letters(i: number): string {
  * Names follow the lowest channel id, so they stay put while the channel list doesn't change.
  */
 export function anonymize(channels: RawChannel[], abilities: RawAbility[], group: string, now = Date.now()): UpstreamSnapshot {
-  const mine = abilities.filter((a) => a.group === group);
-  const byId = new Map(channels.map((c) => [c.id, c]));
-  const used = [...new Set(mine.map((a) => a.channel))].filter((id) => byId.has(id)).sort((a, b) => a - b);
+  const byId = new Map<number, RawChannel>();
+  for (let i = 0; i < channels.length; i++) {
+    const c = channels[i];
+    byId.set(c.id, c);
+  }
+
+  // Single O(A) pass to index per-channel models and active per-model routing candidates.
+  const modelsByChannel = new Map<number, Set<string>>();
+  const activeCandsByModel = new Map<string, RawChannel[]>();
+  const allModels = new Set<string>();
+  for (let i = 0; i < abilities.length; i++) {
+    const a = abilities[i];
+    if (a.group !== group) continue;
+    allModels.add(a.model);
+    const chan = byId.get(a.channel);
+    if (!chan) continue;
+    let chModels = modelsByChannel.get(a.channel);
+    if (!chModels) {
+      chModels = new Set<string>();
+      modelsByChannel.set(a.channel, chModels);
+    }
+    chModels.add(a.model);
+    if (Boolean(a.enabled) && chan.status === 1) {
+      let cands = activeCandsByModel.get(a.model);
+      if (!cands) {
+        cands = [];
+        activeCandsByModel.set(a.model, cands);
+      }
+      cands.push(chan);
+    }
+  }
+
+  const used = [...modelsByChannel.keys()].sort((a, b) => a - b);
 
   // providers in order of their first channel id
-  const provOf = new Map<string, string>();
+  const provByKey = new Map<string, { name: string; nodes: UpstreamNode[] }>();
   const providers: UpstreamSnapshot['providers'] = [];
-  const nodeOf = new Map<number, UpstreamNode>();
-  for (const id of used) {
+  const nodeNameByChannel = new Map<number, string>();
+  const familyCache = new Map<string, string>();
+  for (let i = 0; i < used.length; i++) {
+    const id = used[i];
     const c = byId.get(id)!;
     const key = providerKey(c.host);
-    if (!provOf.has(key)) {
-      provOf.set(key, letters(provOf.size));
-      providers.push({ name: provOf.get(key)!, nodes: [] });
+    let p = provByKey.get(key);
+    if (!p) {
+      p = { name: letters(provByKey.size), nodes: [] };
+      provByKey.set(key, p);
+      providers.push(p);
     }
-    const p = providers.find((x) => x.name === provOf.get(key))!;
-    const models = [...new Set(mine.filter((a) => a.channel === id).map((a) => a.model))].sort();
+    const models = [...modelsByChannel.get(id)!].sort();
+    const famSet = new Set<string>();
+    for (let j = 0; j < models.length; j++) {
+      const m = models[j];
+      let fam = familyCache.get(m);
+      if (fam === undefined) {
+        fam = family(m);
+        familyCache.set(m, fam);
+      }
+      famSet.add(fam);
+    }
+    const name = p.name + (p.nodes.length + 1);
     const node: UpstreamNode = {
-      name: p.name + (p.nodes.length + 1),
+      name,
       provider: p.name,
       channel: id,
       active: c.status === 1,
       latencyMs: c.latencyMs && c.latencyMs > 0 ? c.latencyMs : undefined,
-      families: [...new Set(models.map(family))].sort(),
+      families: [...famSet].sort(),
       models,
     };
     p.nodes.push(node);
-    nodeOf.set(id, node);
+    nodeNameByChannel.set(id, name);
   }
 
   // routing: per model, enabled abilities of enabled channels, grouped into priority tiers (high → low)
   const routes: UpstreamSnapshot['routes'] = {};
-  for (const model of [...new Set(mine.map((a) => a.model))].sort()) {
-    const cands = mine
-      .filter((a) => a.model === model && Boolean(a.enabled) && nodeOf.get(a.channel)?.active)
-      .map((a) => byId.get(a.channel)!);
-    if (!cands.length) continue;
-    const prios = [...new Set(cands.map((c) => c.priority))].sort((a, b) => b - a);
-    routes[model] = prios.map((p) => {
-      const tier = cands.filter((c) => c.priority === p);
-      const sum = tier.reduce((s, c) => s + c.weight, 0);
-      return tier.map((c) => ({ node: nodeOf.get(c.id)!.name, share: sum ? c.weight / sum : 1 / tier.length }));
-    });
+  const sortedModels = [...allModels].sort();
+  for (let i = 0; i < sortedModels.length; i++) {
+    const model = sortedModels[i];
+    const cands = activeCandsByModel.get(model);
+    if (!cands || cands.length === 0) continue;
+    const byPrio = new Map<number, RawChannel[]>();
+    for (let j = 0; j < cands.length; j++) {
+      const c = cands[j];
+      let tier = byPrio.get(c.priority);
+      if (!tier) {
+        tier = [];
+        byPrio.set(c.priority, tier);
+      }
+      tier.push(c);
+    }
+    const prios = [...byPrio.keys()].sort((a, b) => b - a);
+    const tiers: Route[][] = new Array(prios.length);
+    for (let j = 0; j < prios.length; j++) {
+      const tier = byPrio.get(prios[j])!;
+      let sum = 0;
+      for (let k = 0; k < tier.length; k++) sum += tier[k].weight;
+      const outTier: Route[] = new Array(tier.length);
+      for (let k = 0; k < tier.length; k++) {
+        const c = tier[k];
+        outTier[k] = { node: nodeNameByChannel.get(c.id)!, share: sum ? c.weight / sum : 1 / tier.length };
+      }
+      tiers[j] = outTier;
+    }
+    routes[model] = tiers;
   }
   return { generatedAt: now, group, providers, routes };
 }

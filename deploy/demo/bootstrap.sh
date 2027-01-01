@@ -10,7 +10,7 @@ rnd() { openssl rand -hex "$1"; }
 
 if [ ! -f .env ]; then
   cat > .env <<EOF
-NEW_API_IMAGE=$(docker inspect -f '{{.Config.Image}}' new-api-relay-app)
+NEW_API_IMAGE=$(docker inspect -f '{{.Config.Image}}' "${UPSTREAM_APP_CONTAINER:-upstream-relay-app}")
 MYSQL_ROOT_PASSWORD=$(rnd 24)
 SESSION_SECRET=$(rnd 32)
 CRYPTO_SECRET=$(rnd 32)

@@ -3,10 +3,10 @@
 // replies stream from the key's base URL (/v1/chat/completions, the same OpenAI-compatible endpoint the key works
 // with everywhere else) and the balance comes from POST /api/key. The key and the chats live in this browser's
 // localStorage, nothing on our server.
-import { blocks, splitThink } from '/md.js?v=20261203';
-import { money, CLAUDE_CODE_ONLY } from '/models.js?v=20261203';
-import { mountShop } from '/shop.js?v=20261203';
-import { CHAT_DEFAULT, copyWithFeedback } from '/setup.js?v=20261203';
+import { blocks, splitThink } from '/md.js?v=20261226';
+import { money, CLAUDE_CODE_ONLY } from '/models.js?v=20261226';
+import { mountShop } from '/shop.js?v=20261226';
+import { CHAT_DEFAULT, copyWithFeedback } from '/setup.js?v=20261226';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -384,10 +384,10 @@ function drawThread() {
         el('a', { className: 'btn accent', href: '/buy', textContent: `Get a key for all ${modelCount} models` }),
         el('button', { type: 'button', className: 'btn key-open', textContent: 'I have a key', onclick: openKey }));
       box.append(el('div', { className: 'empty hero-empty' },
-        el('h2', { textContent: 'Chat with AI. Pay in sats.' }),
+        el('h2', { textContent: 'Chat with AI. Pay in USDC or sats.' }),
         el('p', { className: 'muted' }, free.enabled && freeList.length
-          ? `Try ${freeList.join(', ')} free, no signup (${free.perDay} messages a day). Claude, GPT and all ${modelCount} models with a key, from €1 in Lightning or Cashu. No account, no KYC.`
-          : `Claude, GPT, DeepSeek and all ${modelCount} models with one key, from €1 in Lightning or Cashu. No account, no KYC.`),
+          ? `Try ${freeList.join(', ')} free, no signup (${free.perDay} messages a day). Claude, GPT and all ${modelCount} models with a key, from $1 / €1 in Base/Solana USDC, Tron TRC-20 USDT, Lightning, or Cashu. No account, no KYC.`
+          : `Claude, GPT, DeepSeek and all ${modelCount} models with one key, from $1 / €1 in Base/Solana USDC, Tron TRC-20 USDT, Lightning, or Cashu. No account, no KYC.`),
         cta, ideas));
       return;
     }

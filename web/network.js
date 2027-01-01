@@ -396,7 +396,7 @@ function renderWhy() {
   const busiest = Math.max(...primaryProvs.values());
   $('#why').innerHTML = `
     <p><b>Upstreams see Sats4Tokens, not you.</b> Every request leaves here with our credentials. Behind your key there is no
-      account, no email and no card — you paid with bitcoin — so there is nothing about you to pass on. Upstreams do receive what you
+      account, no email and no card — you paid with USDC, USDT, or bitcoin — so there is nothing about you to pass on. Upstreams do receive what you
       send (that is how the model answers), so keep identifying details out of prompts.</p>
     <p><b>No single upstream sees all the traffic.</b> Requests are split by model over ${primaryProvs.size} providers; the busiest one is
       the first choice for ${busiest} of ${models.length} models. Calls to different models can land at different companies.</p>

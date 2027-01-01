@@ -1,24 +1,37 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import http from 'node:http';
-import type { Socket } from 'node:net';
+import https from 'node:https';
+import net, { type Socket } from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import QRCode from 'qrcode';
 import { signed, type Params } from './epay.ts';
 import {
-  Ledger, checkSubmit, makeOrder, makeKeyOrder, makeTopupOrder, findKeyOrder, openTopups, topupBlocked, pendingMoney, moneyLabel, satsFor,
+  Ledger, checkSubmit, isLoopbackIp, isSafeNotifyUrl, makeOrder, makeKeyOrder, makeTopupOrder, findKeyOrder, openTopups, topupBlocked, pendingMoney, moneyLabel, satsFor,
   parseBonusTiers, creditOf,
   notifyParams, dueForNotify, notifyBackoffMs, type Order,
 } from './ledger.ts';
-import { merchantsFromEnv, submitMerchant, merchantKey, relayCheckout, relayRails } from './merchants.ts';
-import { Gateway, loadSeed } from './gateway.ts';
+import { isProdEnv, merchantsFromEnv, submitMerchant, merchantKey, relayCheckout, relayRails } from './merchants.ts';
+import { Gateway, QuoteRateLimitError, loadSeed } from './gateway.ts';
 import { btcPrice, fiat, usdPerFiat, accountRate } from './price.ts';
-import { tiers, bonuses, currencies, accountPrincipal } from './shop-pricing.ts';
+import { tiers, bonuses, enabledCurrencies, accountPrincipal } from './shop-pricing.ts';
 import { KeyShop, PoolContendedError } from './keyshop.ts';
 import { Network } from './upstreams.ts';
 import { AutoTopups, checkNwc, checkSettings, openAutoOrder, publicAuto, type AutoTopup } from './autotopup.ts';
-import { payInvoice, walletInfo } from './nwc.ts';
+import { isPrivateOrReservedIp, payInvoice, walletInfo } from './nwc.ts';
 import { compare } from './compare.ts';
+import { loadCanonicalCatalog } from './catalog.ts';
+import {
+  renderBuyCompareFallback,
+  renderBuyModelsFallbackTable,
+  renderCalculatorRowsFallback,
+  renderDataPackageJson,
+  renderPricingCsv,
+  renderPricingFallbackFragment,
+  renderPricingJson,
+  renderPricingPageHtml,
+} from './pricing-geo.ts';
 import { Funnel, cleanRef } from './funnel.ts';
 import { bitcoinFromEnv, recordBitcoin, type BitcoinWallet } from './bitcoin.ts';
 import { railsFromEnv } from './chain.ts';
@@ -45,7 +58,9 @@ export type GatewayLike = Pick<
   | 'withdrawAsToken'
   | 'checkSoon'
   | 'tick'
->;
+> & {
+  close?: () => void;
+};
 
 export type ShopLike = Pick<
   KeyShop,
@@ -72,6 +87,23 @@ export interface GatewayServerIntervals {
   poolCheckMs?: number;
 }
 
+export type NotifyLookupFn = (
+  hostname: string,
+  options: { all: true; verbatim: true },
+) => Promise<Array<{ address: string; family?: number }>>;
+
+export interface PinnedNotifyTarget {
+  url: URL;
+  host: string;
+  address: string;
+  family: 4 | 6;
+  addresses: Array<{ address: string; family: 4 | 6 }>;
+  servername?: string;
+  allowLoopback?: boolean;
+}
+
+export { isProdEnv };
+
 export interface GatewayServerOptions {
   env?: NodeJS.ProcessEnv;
   ledger?: Ledger;
@@ -83,6 +115,11 @@ export interface GatewayServerOptions {
   accountRate?: (currency: string) => Promise<number>;
   intervals?: GatewayServerIntervals;
   closeGraceMs?: number;
+  webRoot?: string;
+  /** Local-test opt-in: permit loopback (127.x / ::1 / localhost) merchant notify_url callbacks. Default false. */
+  allowLoopbackNotify?: boolean;
+  /** Optional DNS lookup override for merchant notify_url SSRF validation (default: dns.promises.lookup). */
+  notifyLookup?: NotifyLookupFn;
 }
 
 export interface GatewayServer {
@@ -136,12 +173,19 @@ export interface ReadBodyOptions {
 }
 
 const MAX_BODY_BYTES = 64 * 1024;
+export const MAX_UPSTREAM_ERROR_BYTES = 16 * 1024;
 const BODY_TIMEOUT_MS = 10_000;
 const CLOSE_GRACE_MS = 250;
 const DRAIN_413_MS = 200;
 const MAX_OPEN_TOPUPS = 3;
+const DEFAULT_MAX_OPEN_NEW_KEYS = 3;
+const MAX_TRACKED_BUY_IPS = 10_000;
+const DEFAULT_QUOTE_RATE_PER_MIN = 6;
+const QUOTE_RATE_WINDOW_MS = 60_000;
+const MAX_TRACKED_QUOTE_IPS = 10_000;
 const AUTO_AMOUNTS = ['1', '2', '5', '10'];
 const WEB_ROOT = path.resolve(import.meta.dirname, '..', 'web');
+const WEB_ROOT_REAL = fs.existsSync(WEB_ROOT) ? fs.realpathSync(WEB_ROOT) : WEB_ROOT;
 
 function isClientAbortError(e: unknown, req?: http.IncomingMessage, res?: http.ServerResponse): boolean {
   if (e instanceof ClientAbortedError) return true;
@@ -291,33 +335,471 @@ function within<T>(ms: number, p: Promise<T>): Promise<T | undefined> {
     .finally(() => clearTimeout(timer));
 }
 
-function visitorIp(req: http.IncomingMessage): string {
-  const cf = String(req.headers['cf-connecting-ip'] ?? '').trim();
-  if (cf) return cf;
-  const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
-  return fwd || req.socket.remoteAddress || '?';
+const BASE_SECURITY_HEADERS: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+};
+
+function originIfAllowed(raw: string | undefined, requireHttpsOrLoopback = false): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return undefined;
+    if (requireHttpsOrLoopback && u.protocol !== 'https:' && u.hostname !== '127.0.0.1' && u.hostname !== 'localhost' && u.hostname !== '[::1]') {
+      return undefined;
+    }
+    return u.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+function buildCsp(connectOrigins: Iterable<string>): string {
+  const connect = ["'self'", ...new Set(connectOrigins)].join(' ');
+  return `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src ${connect}; base-uri 'none'; frame-ancestors 'none'`;
+}
+
+const DEFAULT_SECURITY_HEADERS: Record<string, string> = {
+  ...BASE_SECURITY_HEADERS,
+  'content-security-policy': buildCsp([]),
+};
+const CORS_OPEN_HEADERS: Record<string, string> = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+  'access-control-allow-headers': 'Content-Type',
+};
+
+/**
+ * Sliding-window per-key rate limiter with deterministic LRU eviction.
+ * Map insertion order tracks recency (head = least-recently-used, tail = most-recently-used):
+ * every active hit (allowed or capped) promotes the key to the MRU tail so active abusers
+ * are never evicted ahead of expired or idle entries when `maxTracked` is reached.
+ */
+export function takeQuoteRateSlot(
+  hits: Map<string, number[]>,
+  key: string,
+  now: number,
+  limit: number,
+  windowMs = QUOTE_RATE_WINDOW_MS,
+  maxTracked = MAX_TRACKED_QUOTE_IPS,
+): boolean {
+  const cutoff = now - windowMs;
+  const prev = hits.get(key);
+  const recent = prev ? prev.filter((ts) => ts > cutoff) : [];
+  if (recent.length >= limit) {
+    if (recent.length > 0) {
+      // Keep active capped key at the MRU tail so table pressure evicts idle keys first.
+      hits.delete(key);
+      hits.set(key, recent);
+    } else if (prev !== undefined) {
+      hits.delete(key);
+    }
+    return false;
+  }
+  if (prev !== undefined) {
+    // Move existing key to MRU tail on refresh.
+    hits.delete(key);
+  } else if (hits.size >= maxTracked) {
+    // 1. Sweep all fully expired buckets first.
+    for (const [k, timestamps] of hits) {
+      if (!timestamps.some((ts) => ts > cutoff)) hits.delete(k);
+    }
+    // 2. If still at/over capacity, deterministically evict oldest/LRU keys from Map head.
+    while (hits.size >= maxTracked) {
+      const lruKey = hits.keys().next().value;
+      if (lruKey === undefined) break;
+      hits.delete(lruKey);
+    }
+  }
+  recent.push(now);
+  if (maxTracked > 0) hits.set(key, recent);
+  return true;
+}
+
+function visitorIp(req: http.IncomingMessage, trustProxy = false): string {
+  if (trustProxy) {
+    const cf = String(req.headers['cf-connecting-ip'] ?? '').trim();
+    if (cf) return cf;
+    const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+    if (fwd) return fwd;
+  }
+  return req.socket.remoteAddress || '?';
+}
+
+/** Read at most `maxBytes` UTF-8 bytes from an upstream Response body and cancel any remainder to prevent OOM. */
+export async function readBoundedText(r: Response, maxBytes = MAX_UPSTREAM_ERROR_BYTES): Promise<string> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+    throw new RangeError('readBoundedText: maxBytes must be a positive safe integer');
+  }
+  if (!r.body) {
+    const raw = await r.text();
+    const boundedRaw = raw.length > maxBytes ? raw.slice(0, maxBytes) : raw;
+    const buf = Buffer.from(boundedRaw, 'utf8');
+    return (buf.length > maxBytes ? buf.subarray(0, maxBytes) : buf).toString('utf8');
+  }
+  const reader = r.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      const remaining = maxBytes - total;
+      if (value.byteLength >= remaining) {
+        if (remaining > 0) {
+          chunks.push(value.subarray(0, remaining));
+          total += remaining;
+        }
+        await reader.cancel().catch(() => {});
+        break;
+      }
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  return Buffer.concat(chunks, total).toString('utf8');
+}
+
+/**
+ * Resolve and validate a merchant notify_url hostname via DNS, rejecting any loopback/private/link-local/
+ * CGNAT/multicast/reserved A or AAAA record, and return a pinned target so the subsequent connect cannot
+ * rebind DNS to an internal address.
+ */
+export async function resolveSafeNotifyTarget(
+  rawUrl: string,
+  opts?: { allowLoopback?: boolean; lookup?: NotifyLookupFn },
+): Promise<PinnedNotifyTarget> {
+  const allowLoopback = opts?.allowLoopback === true;
+  if (!isSafeNotifyUrl(rawUrl, { allowLoopback })) {
+    throw new Error('Refusing unsafe notify_url host');
+  }
+  const u = new URL(rawUrl);
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  const ipVer = net.isIP(host);
+  if (ipVer === 4 || ipVer === 6) {
+    if (allowLoopback && isLoopbackIp(host)) {
+      return { url: u, host, address: host, family: ipVer, addresses: [{ address: host, family: ipVer }], allowLoopback: true };
+    }
+    if (isPrivateOrReservedIp(host)) {
+      throw new Error('Refusing unsafe notify_url host');
+    }
+    return { url: u, host, address: host, family: ipVer, addresses: [{ address: host, family: ipVer }] };
+  }
+
+  const lookupFn: NotifyLookupFn = opts?.lookup ?? ((h, o) => dns.lookup(h, o));
+  const records = await lookupFn(host, { all: true, verbatim: true });
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error('Refusing notify_url: DNS lookup returned no addresses');
+  }
+
+  const allowLoopbackThisHost = allowLoopback && host === 'localhost';
+  const validated: Array<{ address: string; family: 4 | 6 }> = [];
+  for (const rec of records) {
+    const addr = typeof rec?.address === 'string' ? rec.address.trim().toLowerCase().replace(/^\[|\]$/g, '') : '';
+    const fam = net.isIP(addr);
+    if (fam !== 4 && fam !== 6) {
+      throw new Error('Refusing unsafe notify_url resolved address');
+    }
+    if (allowLoopbackThisHost) {
+      if (!isLoopbackIp(addr)) {
+        throw new Error('Refusing unsafe notify_url resolved address');
+      }
+    } else if (isPrivateOrReservedIp(addr)) {
+      throw new Error('Refusing unsafe notify_url resolved address');
+    }
+    validated.push({ address: addr, family: fam });
+  }
+
+  return {
+    url: u,
+    host,
+    address: validated[0].address,
+    family: validated[0].family,
+    addresses: validated,
+    servername: host,
+    ...(allowLoopbackThisHost ? { allowLoopback: true } : {}),
+  };
+}
+
+/** Build pinned http/https request options whose custom `lookup` returns ONLY the pre-validated IP(s). */
+export function buildPinnedNotifyRequestOptions(
+  target: PinnedNotifyTarget,
+  opts?: { signal?: AbortSignal },
+): https.RequestOptions {
+  if (target.url.protocol !== 'http:' && target.url.protocol !== 'https:') {
+    throw new Error('Refusing unsafe notify_url protocol');
+  }
+  if (!Array.isArray(target.addresses) || target.addresses.length === 0) {
+    throw new Error('Refusing notify_url without pre-validated address');
+  }
+  const allowLoopback = target.allowLoopback === true;
+  const pinnedAddresses = target.addresses.map((a) => {
+    const addr = typeof a?.address === 'string' ? a.address.trim().toLowerCase().replace(/^\[|\]$/g, '') : '';
+    const fam = net.isIP(addr);
+    if (fam !== 4 && fam !== 6) throw new Error('Refusing invalid pinned notify address');
+    if (allowLoopback ? (!isLoopbackIp(addr) && isPrivateOrReservedIp(addr)) : isPrivateOrReservedIp(addr)) {
+      throw new Error('Refusing unsafe pinned notify address');
+    }
+    return { address: addr, family: fam as 4 | 6 };
+  });
+
+  const pinnedLookup: NonNullable<http.RequestOptions['lookup']> = (_hostname, lookupOpts, cb) => {
+    if (typeof lookupOpts === 'function') {
+      (lookupOpts as (err: NodeJS.ErrnoException | null, address: string, family: number) => void)(
+        null,
+        pinnedAddresses[0].address,
+        pinnedAddresses[0].family,
+      );
+      return;
+    }
+    const optsObj = typeof lookupOpts === 'object' && lookupOpts !== null ? lookupOpts : undefined;
+    const reqFamily = typeof lookupOpts === 'number' ? lookupOpts : optsObj?.family;
+    const candidates =
+      reqFamily === 4 || reqFamily === 6
+        ? pinnedAddresses.filter((a) => a.family === reqFamily)
+        : pinnedAddresses;
+    if (candidates.length === 0) {
+      const err = Object.assign(new Error(`No pre-validated IPv${reqFamily} address for notify host`), {
+        code: 'ENOTFOUND',
+      }) as NodeJS.ErrnoException;
+      (cb as (err: NodeJS.ErrnoException | null, address?: unknown, family?: number) => void)(err);
+      return;
+    }
+    if (optsObj?.all) {
+      (cb as (err: NodeJS.ErrnoException | null, addresses: Array<{ address: string; family: number }>) => void)(
+        null,
+        candidates.map((a) => ({ address: a.address, family: a.family })),
+      );
+      return;
+    }
+    (cb as (err: NodeJS.ErrnoException | null, address: string, family: number) => void)(
+      null,
+      candidates[0].address,
+      candidates[0].family,
+    );
+  };
+
+  const isHttps = target.url.protocol === 'https:';
+  const port = target.url.port ? Number(target.url.port) : (isHttps ? 443 : 80);
+  const reqOpts: https.RequestOptions = {
+    protocol: target.url.protocol,
+    hostname: target.host,
+    port,
+    path: target.url.pathname + target.url.search,
+    method: 'GET',
+    headers: { host: target.url.host },
+    agent: false,
+    lookup: pinnedLookup,
+    ...(opts?.signal ? { signal: opts.signal } : {}),
+    ...(isHttps && target.servername ? { servername: target.servername } : {}),
+  };
+  return reqOpts;
+}
+
+/**
+ * Send an outbound merchant notify GET pinned to the pre-validated IP(s), with TLS SNI preserved,
+ * HTTP redirects strictly rejected, response body bounded to `maxBytes`, and timeout enforced.
+ */
+export async function sendPinnedNotifyRequest(
+  target: PinnedNotifyTarget,
+  opts?: { maxBytes?: number; timeoutMs?: number },
+): Promise<{ status: number; body: string }> {
+  const maxBytes = opts?.maxBytes ?? MAX_UPSTREAM_ERROR_BYTES;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+    throw new RangeError('sendPinnedNotifyRequest: maxBytes must be a positive safe integer');
+  }
+  const timeoutMs = opts?.timeoutMs ?? 10_000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+    throw new RangeError('sendPinnedNotifyRequest: timeoutMs must be a positive safe integer');
+  }
+
+  const ac = new AbortController();
+  const reqOpts = buildPinnedNotifyRequestOptions(target, { signal: ac.signal });
+  const transport = target.url.protocol === 'https:' ? https : http;
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let req: http.ClientRequest | undefined;
+    const timer = setTimeout(() => {
+      fail(new Error('notify request timeout'));
+      ac.abort();
+      req?.destroy();
+    }, timeoutMs);
+    timer.unref?.();
+
+    const cleanup = () => {
+      clearTimeout(timer);
+    };
+    const finish = (resVal: { status: number; body: string }) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(resVal);
+    };
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    req = transport.request(reqOpts, (res) => {
+      const status = res.statusCode ?? 0;
+      if (status >= 300 && status < 400) {
+        fail(new Error(`Refusing HTTP redirect (${status})`));
+        res.destroy();
+        req?.destroy();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let total = 0;
+      res.on('data', (chunk: Buffer | string) => {
+        if (settled) return;
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        if (buf.length === 0) return;
+        const remaining = maxBytes - total;
+        if (buf.length >= remaining) {
+          if (remaining > 0) {
+            chunks.push(buf.subarray(0, remaining));
+            total += remaining;
+          }
+          finish({ status, body: Buffer.concat(chunks, total).toString('utf8') });
+          res.destroy();
+          req?.destroy();
+          return;
+        }
+        chunks.push(buf);
+        total += buf.length;
+      });
+      res.on('end', () => {
+        finish({ status, body: Buffer.concat(chunks, total).toString('utf8') });
+      });
+      res.on('aborted', () => {
+        fail(new Error('notify response aborted'));
+      });
+      res.on('close', () => {
+        if (!settled && !res.complete) {
+          fail(new Error('notify response closed prematurely'));
+        }
+      });
+      res.on('error', (err) => {
+        fail(err);
+      });
+    });
+    req.on('error', (err) => {
+      fail(err);
+    });
+    req.end();
+  });
+}
+
+const LOG_SECRET_RULES: Array<[RegExp, string]> = [
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{4,}/gi, '$1 [REDACTED]'],
+  [/\bsk-[A-Za-z0-9._-]{4,}/g, '[REDACTED]'],
+  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?/g, '[REDACTED]'],
+  [/\b(?:cashu[AB][A-Za-z0-9_-]{8,}|nostr\+?walletconnect:\/\/\S+)/gi, '[REDACTED]'],
+  [/\b(api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret|password|passwd|token|sign|key)\b(["']?\s*[:=]\s*["']?)([^"'\s&,;}{]+)/gi, '$1$2[REDACTED]'],
+];
+
+/** Redact credentials/tokens and strip control characters before logging an upstream error snippet. */
+export function sanitizeLogSnippet(raw: string, maxChars = 80): string {
+  let clean = raw;
+  for (const [re, replacement] of LOG_SECRET_RULES) {
+    clean = clean.replace(re, replacement);
+  }
+  clean = clean.replace(/[\r\n\t\x00-\x1f\x7f]+/g, ' ').trim();
+  return clean.slice(0, maxChars);
+}
+
+/**
+ * Resolve and validate MINT_URL.
+ * In production (`NODE_ENV` matching `production`, `prod`, or `live`, case-insensitive), requires an explicit
+ * `https://` URL and refuses `testnut.cashu.space` unless `ALLOW_TESTNUT_IN_PROD=1` is set for staging.
+ */
+export function resolveMintUrl(env: NodeJS.ProcessEnv): string {
+  const isProduction = isProdEnv(env);
+  const rawMintUrl = (env.MINT_URL ?? '').trim();
+  const allowTestnutInProd = env.ALLOW_TESTNUT_IN_PROD === '1';
+  if (isProduction) {
+    if (!rawMintUrl) {
+      if (!allowTestnutInProd) {
+        throw new Error('MINT_URL is required in production (refusing default testnut.cashu.space; set ALLOW_TESTNUT_IN_PROD=1 for staging)');
+      }
+    } else {
+      let parsedMint: URL;
+      try {
+        parsedMint = new URL(rawMintUrl);
+      } catch {
+        throw new Error('MINT_URL must be a valid https:// URL in production');
+      }
+      if (parsedMint.protocol !== 'https:') {
+        throw new Error('MINT_URL must use https:// in production');
+      }
+      const mintHost = parsedMint.hostname.toLowerCase().replace(/\.+$/, '');
+      const isTestnut = mintHost === 'testnut.cashu.space' || mintHost.endsWith('.testnut.cashu.space');
+      if (isTestnut && !allowTestnutInProd) {
+        throw new Error('MINT_URL must not point to testnut.cashu.space in production (set ALLOW_TESTNUT_IN_PROD=1 for staging)');
+      }
+    }
+  }
+  return rawMintUrl || 'https://testnut.cashu.space';
 }
 
 export async function createGatewayServer(options: GatewayServerOptions = {}): Promise<GatewayServer> {
   const env = options.env ?? process.env;
   const closeGraceMs = options.closeGraceMs ?? CLOSE_GRACE_MS;
+  const allowLoopbackNotify = options.allowLoopbackNotify === true;
+  const notifyLookup = options.notifyLookup;
   const PORT = Number(env.PORT ?? 8090);
   const PID = env.EPAY_PID ?? '1001';
   const KEY = env.EPAY_KEY ?? '';
-  if (!KEY) throw new Error('EPAY_KEY is required (the same merchant key you put into new-api)');
+  if (!KEY.trim()) throw new Error('EPAY_KEY is required (the same merchant key you put into new-api)');
 
-  const MERCHANTS = merchantsFromEnv(env);
-  const MINT_URL = env.MINT_URL ?? 'https://testnut.cashu.space';
   const DATA_DIR = env.DATA_DIR ?? 'data';
   const TTL_MS = Number(env.ORDER_TTL_MIN ?? 30) * 60_000;
-  const CHECKOUT_TAB = env.CHECKOUT_TAB === 'cashu' ? 'cashu' : 'ln';
+  const ENABLED_CURRENCIES = enabledCurrencies(env);
+  const TRUST_PROXY = env.TRUST_PROXY === '1';
+  const CHECKOUT_TAB = env.CHECKOUT_TAB === 'cashu' ? 'cashu'
+    : env.CHECKOUT_TAB === 'stable' ? 'stable'
+    : env.CHECKOUT_TAB === 'ln' ? 'ln'
+    : 'stable';
   const SUPPORT_URL = /^https:\/\/[^\s"'<>]+$/.test(env.SUPPORT_URL ?? '') ? env.SUPPORT_URL! : '';
   const TOKEN_OVER_HTTP = env.WITHDRAW_TOKEN_OVER_HTTP === '1';
-  const ADMIN_KEY = env.ADMIN_KEY || KEY;
-  const ADMIN_KEY_HASH = crypto.createHash('sha256').update(ADMIN_KEY).digest();
+  const IS_PRODUCTION = isProdEnv(env);
+  const hasAdminKeyEnv = env.ADMIN_KEY !== undefined && env.ADMIN_KEY.length > 0;
+  const rawAdminKey = (env.ADMIN_KEY ?? '').trim();
+  if (hasAdminKeyEnv && !rawAdminKey) {
+    throw new Error('ADMIN_KEY must not be whitespace-only');
+  }
+  if (IS_PRODUCTION && !rawAdminKey) {
+    throw new Error('ADMIN_KEY is required in production (must not fall back to EPAY_KEY)');
+  }
+  if (rawAdminKey && (KEY === rawAdminKey || KEY.trim() === rawAdminKey)) {
+    throw new Error('ADMIN_KEY must be distinct from EPAY_KEY and merchant keys');
+  }
+  const MERCHANTS = merchantsFromEnv(env);
+  if (rawAdminKey && [...MERCHANTS.values()].some((m) => m.key === rawAdminKey || m.key.trim() === rawAdminKey)) {
+    throw new Error('ADMIN_KEY must be distinct from EPAY_KEY and merchant keys');
+  }
+  const MINT_URL = resolveMintUrl(env);
+  const ADMIN_KEY = rawAdminKey;
+  const ADMIN_KEY_HASH = ADMIN_KEY ? crypto.createHash('sha256').update(ADMIN_KEY).digest() : undefined;
   const legacyBonus = parseBonusTiers(env.KEY_BONUS);
   const POOL_RESERVE = Number(env.POOL_RESERVE ?? 10);
   const POOL_ALERT = Number(env.POOL_ALERT ?? 30);
+  const rawMaxOpenNewKeys = Number(env.MAX_OPEN_NEW_KEYS ?? DEFAULT_MAX_OPEN_NEW_KEYS);
+  const MAX_OPEN_NEW_KEYS = Number.isInteger(rawMaxOpenNewKeys) && rawMaxOpenNewKeys > 0 ? rawMaxOpenNewKeys : DEFAULT_MAX_OPEN_NEW_KEYS;
+  const rawQuoteRatePerMin = Number(env.QUOTE_RATE_PER_MIN ?? DEFAULT_QUOTE_RATE_PER_MIN);
+  const QUOTE_RATE_PER_MIN = Number.isInteger(rawQuoteRatePerMin) && rawQuoteRatePerMin > 0 ? rawQuoteRatePerMin : DEFAULT_QUOTE_RATE_PER_MIN;
+  const buyIpSecret = crypto.randomBytes(32);
+  const openNewKeysByIp = new Map<string, string[]>();
+  const quoteHitsByIp = new Map<string, number[]>();
+  const webRoot = path.resolve(options.webRoot ?? WEB_ROOT);
+  const webRootReal = fs.existsSync(webRoot) ? fs.realpathSync(webRoot) : webRoot;
   const AUTO_EVERY_MS = Number(env.AUTO_TOPUP_EVERY_S ?? 60) * 1000;
   const STABLE_LATE_MS = Number(env.STABLE_LATE_HOURS || 24) * 3600_000;
 
@@ -331,15 +813,28 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
   const bitcoin = options.bitcoin !== undefined ? (options.bitcoin ?? undefined) : bitcoinFromEnv(env);
   const RAILS = railsFromEnv(env);
   const ledger = options.ledger ?? new Ledger(path.join(DATA_DIR, 'ledger.json'));
-  const FREE = freeFromEnv(env);
-  const freeDesk = shop && FREE ? new FreeDesk(FREE, shop, () => (ledger.data.free ??= {}), () => ledger.save()) : undefined;
-  const visitors = FREE ? new VisitorCounts(FREE.perDay) : undefined;
-  const MINT_ALLOW_DEGRADED = env.MINT_ALLOW_DEGRADED !== '0' && (RAILS.length > 0 || !!bitcoin || !!shop);
-  const gw: GatewayLike =
-    options.gateway ?? (await Gateway.open(ledger, MINT_URL, loadSeed(DATA_DIR, env), { allowDegraded: MINT_ALLOW_DEGRADED }));
-  const funnel = new Funnel(path.join(DATA_DIR, 'funnel.json'));
+  const ownsLedgerLock = !ledger.isLocked();
+  if (ownsLedgerLock) ledger.acquireLock();
+  let gw: GatewayLike;
+  let funnel: Funnel;
+  let FREE: ReturnType<typeof freeFromEnv>;
+  let freeDesk: FreeDesk | undefined;
+  let visitors: VisitorCounts | undefined;
+  let PROOF: ReturnType<typeof proofFromEnv>;
+  try {
+    FREE = freeFromEnv(env);
+    freeDesk = shop && FREE ? new FreeDesk(FREE, shop, () => (ledger.data.free ??= {}), () => ledger.save()) : undefined;
+    visitors = FREE ? new VisitorCounts(FREE.perDay) : undefined;
+    const MINT_ALLOW_DEGRADED = env.MINT_ALLOW_DEGRADED !== '0' && (RAILS.length > 0 || !!bitcoin || !!shop);
+    gw =
+      options.gateway ?? (await Gateway.open(ledger, MINT_URL, loadSeed(DATA_DIR, env), { allowDegraded: MINT_ALLOW_DEGRADED }));
+    funnel = new Funnel(path.join(DATA_DIR, 'funnel.json'));
+    PROOF = proofFromEnv(env);
+  } catch (e) {
+    if (ownsLedgerLock) ledger.releaseLock();
+    throw e;
+  }
   const presence = new PresenceStore();
-  const PROOF = proofFromEnv(env);
 
   const timers: NodeJS.Timeout[] = [];
   const inFlight = new Set<Promise<unknown>>();
@@ -355,6 +850,92 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
 
   const bodyOpts = (signal?: AbortSignal): ReadBodyOptions => ({ signal, shutdownSignal: shutdownCtrl.signal });
 
+  const configuredKeyBaseUrl = (env.KEY_BASE_URL ?? '').trim() || undefined;
+  const configuredKeyOrigin = originIfAllowed(configuredKeyBaseUrl);
+  const configuredSecurityHeaders = configuredKeyOrigin
+    ? { ...BASE_SECURITY_HEADERS, 'content-security-policy': buildCsp([configuredKeyOrigin]) }
+    : undefined;
+  const securityHeaders = (): Record<string, string> => {
+    if (configuredSecurityHeaders) return configuredSecurityHeaders;
+    const origins: string[] = [];
+    for (const o of ledger.data.orders) {
+      const origin = originIfAllowed(o.apiKey?.baseUrl, true);
+      if (origin) origins.push(origin);
+    }
+    if (!origins.length) return DEFAULT_SECURITY_HEADERS;
+    return { ...BASE_SECURITY_HEADERS, 'content-security-policy': buildCsp(origins) };
+  };
+
+  function sendSsrOrDataset(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    payload: string,
+    contentType: string,
+    corsOpen = false,
+  ): void {
+    if (corsOpen && req.method === 'OPTIONS') {
+      const headers: http.OutgoingHttpHeaders = { ...securityHeaders(), ...CORS_OPEN_HEADERS, 'cache-control': 'public, max-age=300' };
+      if (closed) {
+        headers.connection = 'close';
+        closeSocketOnFinish(res);
+      }
+      res.writeHead(204, headers);
+      res.end();
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return send(res, 405, { error: 'GET or HEAD only' });
+    }
+    const headers: http.OutgoingHttpHeaders = {
+      ...securityHeaders(),
+      ...(corsOpen ? CORS_OPEN_HEADERS : {}),
+      'content-type': contentType,
+      'content-length': Buffer.byteLength(payload),
+      'cache-control': 'no-cache',
+    };
+    if (closed) {
+      headers.connection = 'close';
+      closeSocketOnFinish(res);
+    }
+    res.writeHead(200, headers);
+    res.end(req.method === 'HEAD' ? undefined : payload);
+  }
+
+  const ssrCache = new Map<string, string>();
+
+  function getCachedSsr(key: string, build: () => string): string {
+    let hit = ssrCache.get(key);
+    if (hit === undefined) {
+      hit = build();
+      ssrCache.set(key, hit);
+    }
+    return hit;
+  }
+
+  function hydrateSsrHtml(templatePath: string, pathname: string): string | undefined {
+    if (pathname === '/' || pathname === '/chat') {
+      return getCachedSsr('chat', () =>
+        fs.readFileSync(templatePath, 'utf8').replace('<!--SSR_THREAD_FALLBACK-->', () => renderPricingFallbackFragment()),
+      );
+    }
+    if (pathname === '/buy') {
+      return getCachedSsr('buy', () => {
+        const cmp = renderBuyCompareFallback();
+        return fs
+          .readFileSync(templatePath, 'utf8')
+          .replace('<!--SSR_BUY_MODELS-->', () => renderBuyModelsFallbackTable())
+          .replace('<!--SSR_BUY_COMPARE_ROWS-->', () => cmp.tbodyHtml)
+          .replace('<!--SSR_BUY_COMPARE_NOTE-->', () => cmp.noteHtml);
+      });
+    }
+    if (pathname === '/calculator' || pathname === '/calc') {
+      return getCachedSsr('calc', () =>
+        fs.readFileSync(templatePath, 'utf8').replace('<!--SSR_CALC_ROWS-->', () => renderCalculatorRowsFallback()),
+      );
+    }
+    return undefined;
+  }
+
   function closeSocketOnFinish(res: http.ServerResponse): void {
     const socket = res.socket;
     if (socket) closingSockets.add(socket);
@@ -367,7 +948,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (res.writableEnded || res.destroyed) return;
     const payload = typeof body === 'string' ? body : JSON.stringify(body);
     const shouldClose = code === 413 || code === 408 || closed;
-    const headers: http.OutgoingHttpHeaders = { 'content-type': type, 'cache-control': 'no-store' };
+    const headers: http.OutgoingHttpHeaders = { ...securityHeaders(), 'content-type': type, 'cache-control': 'no-store' };
     if (code !== 204 && code !== 304) headers['content-length'] = Buffer.byteLength(payload);
     if (shouldClose) headers.connection = 'close';
     res.writeHead(code, headers);
@@ -439,20 +1020,65 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         console.warn(`key pool contended (pausing sales): ${e.message}`);
         return 0;
       }
-      console.warn(`key pool unknown (selling anyway): ${(e as Error).message}`);
+      console.warn(`key pool unknown (pausing sales): ${(e as Error).message}`);
       return undefined;
     }
   }
 
-  function fits(amount: string, principal: string, bonus: number | undefined, left: number | undefined) {
-    if (left === undefined) return Number(amount) < 100;
+  function fits(_amount: string, principal: string, bonus: number | undefined, left: number | undefined) {
+    if (left === undefined) return false;
     return creditOf({ money: principal, bonus }) + POOL_RESERVE <= left;
   }
 
+  function adminKeyFromReq(req: http.IncomingMessage, url: URL): string | null {
+    // Reject ?key= query-param auth so admin secrets never leak into URLs, proxies, or access logs.
+    if (url.searchParams.has('key')) return null;
+    const hdr = req.headers['x-admin-key'];
+    if (typeof hdr === 'string' && hdr.trim()) return hdr.trim();
+    if (Array.isArray(hdr) && hdr.length === 1 && hdr[0]?.trim()) return hdr[0].trim();
+    return null;
+  }
+
   function adminKeyMatch(candidate: string | null): boolean {
-    if (!candidate || !ADMIN_KEY) return false;
+    if (!candidate || !ADMIN_KEY_HASH) return false;
     const a = crypto.createHash('sha256').update(candidate).digest();
     return crypto.timingSafeEqual(a, ADMIN_KEY_HASH);
+  }
+
+  function takeQuoteSlot(ipKey: string, now: number): boolean {
+    return takeQuoteRateSlot(quoteHitsByIp, ipKey, now, QUOTE_RATE_PER_MIN, QUOTE_RATE_WINDOW_MS, MAX_TRACKED_QUOTE_IPS);
+  }
+
+  function ipBucketKey(ip: string): string {
+    return crypto.createHmac('sha256', buyIpSecret).update(ip).digest('base64url').slice(0, 16);
+  }
+
+  function pruneOpenNewKeys(ipKey: string, now: number): string[] {
+    const ids = openNewKeysByIp.get(ipKey);
+    if (!ids) return [];
+    const alive = ids.filter((id) => {
+      const o = ledger.order(id);
+      return !!o && o.state === 'PENDING' && o.expiresAt > now;
+    });
+    if (alive.length) openNewKeysByIp.set(ipKey, alive);
+    else openNewKeysByIp.delete(ipKey);
+    return alive;
+  }
+
+  function checkAnonymousBuySlot(ipKey: string, now: number): ShopOrderResult | undefined {
+    const alive = pruneOpenNewKeys(ipKey, now);
+    if (alive.length >= MAX_OPEN_NEW_KEYS) return { kind: 'capped', open: alive.length };
+    return undefined;
+  }
+
+  function recordAnonymousBuyOrder(ipKey: string, orderId: string, now: number): void {
+    const alive = pruneOpenNewKeys(ipKey, now);
+    if (!openNewKeysByIp.has(ipKey) && openNewKeysByIp.size >= MAX_TRACKED_BUY_IPS) {
+      const oldest = openNewKeysByIp.keys().next().value;
+      if (oldest !== undefined) openNewKeysByIp.delete(oldest);
+    }
+    alive.push(orderId);
+    openNewKeysByIp.set(ipKey, alive);
   }
 
   const desk = PROOF && shop ? new ProofDesk({
@@ -497,7 +1123,8 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     const rails = RAILS.filter((r) => !relayCheckout(o) || relayRails.includes(r.id)).map((r) => ({ id: r.id, token: r.token, net: r.netName }));
     const defaultTab = relayCheckout(o)
       ? (o.type === 'usdc' ? 'stable' : (!gw.mintReady && !o.quote && rails.length ? 'stable' : 'ln'))
-      : (!gw.mintReady && !o.quote && rails.length ? 'stable' : CHECKOUT_TAB);
+      : (CHECKOUT_TAB === 'stable' ? (rails.length ? 'stable' : (gw.mintReady || o.quote ? 'ln' : 'cashu'))
+        : (!gw.mintReady && !o.quote && rails.length ? 'stable' : CHECKOUT_TAB));
     return {
       id: o.id,
       name: o.name,
@@ -519,7 +1146,9 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       returnUrl,
       kind: o.kind,
       bonus: o.bonus,
-      apiKey: o.state === 'PAID' ? o.apiKey : undefined,
+      apiKey: o.state === 'PAID' && o.apiKey
+        ? (configuredKeyBaseUrl ? { ...o.apiKey, baseUrl: configuredKeyBaseUrl } : o.apiKey)
+        : undefined,
       keyError: (o.kind === 'key' && !o.apiKey) || (o.kind === 'keytopup' && !o.notify.done) ? o.notify.lastError : undefined,
       topup: o.topup && { key: o.topup.keyHint, applied: o.topup.applied, needsRefund: !!o.topup.needsRefund },
       topups: o.kind === 'key' && o.apiKey ? topupsOf(o) : undefined,
@@ -536,10 +1165,10 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     const merchant = submitMerchant(MERCHANTS, p);
     if (!merchant) return send(res, 400, 'invalid merchant, signature or callback', 'text/plain');
     if (p.type === 'usdc' && !RAILS.some((r) => relayRails.includes(r.id))) return send(res, 503, 'USDC unavailable', 'text/plain');
-    const pre = checkSubmit(ledger.data, p, merchant.pid);
+    const pre = checkSubmit(ledger.data, p, merchant.pid, { allowLoopbackNotify });
     if (pre.kind === 'reject') return send(res, 400, pre.reason, 'text/plain');
     if (pre.kind === 'existing') {
-      const headers: http.OutgoingHttpHeaders = { location: `/pay/${pre.order.id}` };
+      const headers: http.OutgoingHttpHeaders = { ...securityHeaders(), location: `/pay/${pre.order.id}` };
       if (closed) {
         headers.connection = 'close';
         closeSocketOnFinish(res);
@@ -550,7 +1179,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     const price = await raceAbort(getBtcPrice(merchant.fiat), signal);
     const r = await submitSerial(async (): Promise<Order | string> => {
       if (signal?.aborted) throw new ClientAbortedError();
-      const c = checkSubmit(ledger.data, p, merchant.pid);
+      const c = checkSubmit(ledger.data, p, merchant.pid, { allowLoopbackNotify });
       if (c.kind === 'reject') return c.reason;
       if (c.kind === 'existing') return c.order;
       const order = makeOrder(p, { fiat: merchant.fiat, btcPrice: price, now: Date.now(), ttlMs: TTL_MS });
@@ -565,7 +1194,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       return order;
     });
     if (typeof r === 'string') return send(res, 400, r, 'text/plain');
-    const headers: http.OutgoingHttpHeaders = { location: `/pay/${r.id}` };
+    const headers: http.OutgoingHttpHeaders = { ...securityHeaders(), location: `/pay/${r.id}` };
     if (closed) {
       headers.connection = 'close';
       closeSocketOnFinish(res);
@@ -581,19 +1210,24 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (!parsed.ok) return send(res, parsed.status, { error: parsed.error });
     const { money, key, ref, currency } = parsed.value;
     const selected = currency === undefined ? baseFiat() : String(currency).toLowerCase();
-    if (currency !== undefined && !currencies.includes(selected)) return send(res, 400, { error: 'unsupported currency' });
+    if (selected !== baseFiat() && !ENABLED_CURRENCIES.includes(selected)) return send(res, 400, { error: 'unsupported currency' });
     const legacy = currency === undefined && ['2', '5'].includes(String(money));
     if (!legacy && !tiers.includes(String(money))) return send(res, 400, { error: 'amount must be one of ' + tiers.join(', ') });
     const parent = key === undefined ? undefined : findKeyOrder(ledger.data, String(key));
     if (key !== undefined && !parent) return send(res, 404, { error: 'unknown key' });
-    const result = await createShopOrder(String(money), parent, cleanRef(ref), selected, false, undefined, signal);
+    const ipKey = parent ? undefined : ipBucketKey(visitorIp(req, TRUST_PROXY));
+    const result = await createShopOrder(String(money), parent, cleanRef(ref), selected, false, undefined, signal, ipKey);
     switch (result.kind) {
       case 'created':
         return send(res, 200, { id: result.order.id });
       case 'reused':
         return send(res, 200, { id: result.order.id, reused: true });
       case 'capped':
-        return send(res, 429, { error: `This key already has ${result.open} unpaid top-ups. Pay one of them, or wait until they expire (${TTL_MS / 60_000} minutes).` });
+        return send(res, 429, {
+          error: parent
+            ? `This key already has ${result.open} unpaid top-ups. Pay one of them, or wait until they expire (${TTL_MS / 60_000} minutes).`
+            : `Too many unpaid orders (${result.open}). Pay an existing order, or wait until it expires (${TTL_MS / 60_000} minutes).`,
+        });
       case 'unavailable':
         return send(res, 503, { error: result.error });
       default: {
@@ -620,6 +1254,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     isAuto = false,
     expectedAuto?: AutoTopup,
     signal?: AbortSignal,
+    ipKey?: string,
   ): Promise<ShopOrderResult> {
     const autoStale = () =>
       isAuto && (closed || !parent?.auto || !!parent.auto.pausedAt || (expectedAuto !== undefined && parent.auto !== expectedAuto));
@@ -627,6 +1262,9 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (!isAuto && parent) {
       const existing = checkManualTopupSlot(parent, currency, amount);
       if (existing) return existing;
+    } else if (!isAuto && !parent && ipKey) {
+      const capped = checkAnonymousBuySlot(ipKey, Date.now());
+      if (capped) return capped;
     }
     let price: number, rate: number;
     try {
@@ -645,16 +1283,22 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       if (!isAuto && parent) {
         const existing = checkManualTopupSlot(parent, currency, amount);
         if (existing) return existing;
+      } else if (!isAuto && !parent && ipKey) {
+        const capped = checkAnonymousBuySlot(ipKey, Date.now());
+        if (capped) return capped;
       }
       const principal = accountPrincipal(amount, rate);
-      const bonus = !isAuto && tiers.includes(amount) ? bonuses[amount] : legacyBonus[amount];
+      const bonus = !isAuto && tiers.includes(amount)
+        ? (Object.hasOwn(bonuses, amount) ? bonuses[amount] : undefined)
+        : (Object.hasOwn(legacyBonus, amount) ? legacyBonus[amount] : undefined);
       const left = await raceAbort(poolLeft(), orderSignal);
       if (orderSignal.aborted) throw new ClientAbortedError();
       if (autoStale()) return { kind: 'unavailable', error: 'auto top-up cancelled' };
       if (!fits(amount, principal, bonus, left)) {
         return { kind: 'unavailable', error: 'This amount is currently unavailable. Try a smaller amount or retry later.' };
       }
-      const opts = { fiat: baseFiat(), btcPrice: price, now: Date.now(), ttlMs: TTL_MS, bonus };
+      const now = Date.now();
+      const opts = { fiat: baseFiat(), btcPrice: price, now, ttlMs: TTL_MS, bonus };
       const order = parent ? makeTopupOrder(parent, principal, opts) : makeKeyOrder(principal, opts);
       if (isAuto && order.topup) order.topup.auto = {};
       if (currency !== baseFiat()) {
@@ -669,6 +1313,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         ledger.data.orders.pop();
         throw e;
       }
+      if (!isAuto && !parent && ipKey) recordAnonymousBuyOrder(ipKey, order.id, now);
       return { kind: 'created', order };
     });
   }
@@ -684,10 +1329,11 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     try {
       const bal = await raceAbort(shop.balance(k.apiKey.tokenId), signal);
       if (!bal) return send(res, 410, { error: 'this key no longer exists' });
-      return send(res, 200, { ...bal, fiat: baseFiat(), baseUrl: k.apiKey.baseUrl });
+      return send(res, 200, { ...bal, fiat: baseFiat(), baseUrl: configuredKeyBaseUrl || k.apiKey.baseUrl });
     } catch (e) {
       if (e instanceof ClientAbortedError) throw e;
-      return send(res, 502, { error: (e as Error).message });
+      console.warn(`keyInfo upstream error: ${(e as Error).message}`);
+      return send(res, 502, { error: 'upstream unavailable' });
     }
   }
 
@@ -696,7 +1342,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     const now = Date.now();
     const c = freeDesk.cfg;
     return send(res, 200, {
-      enabled: true, models: c.models, perDay: c.perDay, left: visitors.left(visitorIp(req), now),
+      enabled: true, models: c.models, perDay: c.perDay, left: visitors.left(visitorIp(req, TRUST_PROXY), now),
       maxTokens: c.maxTokens, spent: freeDesk.spent(now),
     });
   }
@@ -711,7 +1357,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (!cfg.models.includes(String(b.model))) return send(res, 403, { kind: 'paid', error: 'This model needs a key.' });
     const messages = trimMessages(b.messages, cfg);
     if (typeof messages === 'string') return send(res, 400, { kind: 'input', error: messages });
-    const ip = visitorIp(req);
+    const ip = visitorIp(req, TRUST_PROXY);
     const now = Date.now();
     const spent = () => {
       const e = freeError(401, '');
@@ -777,7 +1423,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         return send(res, 502, { kind: 'upstream', error: "Couldn't reach the model. Retry in a moment." });
       }
       if (!r.ok || !r.body) {
-        const text = await r.text().catch(() => '');
+        const text = await readBoundedText(r, MAX_UPSTREAM_ERROR_BYTES).catch(() => '');
         visitors.refund(ip, now);
         const e = freeError(r.status, text);
         if (e.kind === 'budget') {
@@ -788,6 +1434,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         return send(res, e.status, { kind: e.kind, error: e.error, left: visitors.left(ip, now) });
       }
       const sseHeaders: http.OutgoingHttpHeaders = {
+        ...securityHeaders(),
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-cache',
         'x-free-left': String(visitors.left(ip, now)),
@@ -862,7 +1509,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       return send(res, 400, { error: (e as Error).message });
     }
     if (b.nwc !== undefined) {
-      const info = await raceAbort(walletInfo(c).catch(() => undefined), signal);
+      const info = await raceAbort(walletInfo(c, undefined, signal).catch(() => undefined), signal);
       if (info && !info.methods.includes('pay_invoice')) return send(res, 400, { error: "this connection can't pay invoices: give it the pay_invoice permission" });
       if (!info) note = "couldn't read the wallet's info on its relay; we'll still try when the key runs low";
     }
@@ -925,7 +1572,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (p === '/api/proof' || p.startsWith('/api/proof/')) return proof(req, res, p, signal);
     if (p === '/api/shop') {
       const selected = url.searchParams.get('currency')?.toLowerCase() ?? baseFiat();
-      if (selected !== baseFiat() && !currencies.includes(selected)) return send(res, 400, { error: 'unsupported currency' });
+      if (selected !== baseFiat() && !ENABLED_CURRENCIES.includes(selected)) return send(res, 400, { error: 'unsupported currency' });
       const [price, left, rate] = await raceAbort(
         Promise.all([within(1500, getBtcPrice()), within(1500, poolLeft()), within(12000, getAccountRate(selected))]),
         signal,
@@ -945,8 +1592,12 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         return send(res, 200, await raceAbort(shop.models(), signal));
       } catch (e) {
         if (e instanceof ClientAbortedError) throw e;
-        return send(res, 502, { error: (e as Error).message });
+        console.warn(`models upstream error: ${(e as Error).message}`);
+        return send(res, 502, { error: 'upstream unavailable' });
       }
+    }
+    if (p === '/api/catalog') {
+      return send(res, 200, loadCanonicalCatalog());
     }
 
     if (p === '/api/compare') {
@@ -956,7 +1607,8 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         return send(res, 200, compare(models, rate));
       } catch (e) {
         if (e instanceof ClientAbortedError) throw e;
-        return send(res, 502, { error: (e as Error).message });
+        console.warn(`compare upstream error: ${(e as Error).message}`);
+        return send(res, 502, { error: 'upstream unavailable' });
       }
     }
     if (p === '/api/hit') {
@@ -1004,7 +1656,8 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         return send(res, 200, await raceAbort(network.view(), signal));
       } catch (e) {
         if (e instanceof ClientAbortedError) throw e;
-        return send(res, 502, { error: (e as Error).message });
+        console.warn(`network upstream error: ${(e as Error).message}`);
+        return send(res, 502, { error: 'upstream unavailable' });
       }
     }
 
@@ -1037,7 +1690,8 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
           return send(res, 200, { ...(await raceAbort(shop.usage(o), signal)), fiat: baseFiat() });
         } catch (e) {
           if (e instanceof ClientAbortedError) throw e;
-          return send(res, 502, { error: (e as Error).message });
+          console.warn(`usage upstream error: ${(e as Error).message}`);
+          return send(res, 502, { error: 'upstream unavailable' });
         }
       }
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
@@ -1081,7 +1735,10 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
           q = quoteStable(ledger.data, o, r, rate, Date.now(), STABLE_LATE_MS);
         } catch (e) {
           if (e instanceof ClientAbortedError) throw e;
-          return send(res, 400, { error: (e as Error).message });
+          const msg = (e as Error).message;
+          if (/^order (expired|is )/i.test(msg)) return send(res, 400, { error: msg });
+          console.warn(`stable quote error: ${msg}`);
+          return send(res, 503, { error: 'quote unavailable' });
         }
         if (fresh) {
           try {
@@ -1096,9 +1753,16 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         return send(res, 200, publicOrder(o));
       }
       if (m[2] === '/invoice') {
+        const needsNewQuote = !o.quote && o.state === 'PENDING' && Date.now() <= o.expiresAt;
+        if (needsNewQuote && !takeQuoteSlot(ipBucketKey(visitorIp(req, TRUST_PROXY)), Date.now())) {
+          return send(res, 429, { error: 'Too many invoice requests. Please wait a minute and retry.' });
+        }
         try {
           return send(res, 200, publicOrder(await gw.ensureQuote(o.id)));
         } catch (e) {
+          if (e instanceof QuoteRateLimitError) {
+            return send(res, 429, { error: e.message });
+          }
           const msg = (e as Error).message;
           return send(res, !gw.mintReady || /temporarily unavailable|fetch failed|timed? ?out|404|502|503|429/i.test(msg) ? 503 : 400, { error: msg });
         }
@@ -1116,7 +1780,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     }
 
     if (p === '/admin/withdraw') {
-      if (!adminKeyMatch(url.searchParams.get('key'))) return send(res, 403, 'forbidden', 'text/plain');
+      if (!adminKeyMatch(adminKeyFromReq(req, url))) return send(res, 403, 'forbidden', 'text/plain');
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
       try {
         const w = await gw.withdrawAsToken(path.join(DATA_DIR, 'withdrawals'));
@@ -1127,7 +1791,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     }
 
     if (p === '/admin') {
-      if (!adminKeyMatch(url.searchParams.get('key'))) return send(res, 403, 'forbidden', 'text/plain');
+      if (!adminKeyMatch(adminKeyFromReq(req, url))) return send(res, 403, 'forbidden', 'text/plain');
       const orders = ledger.data.orders.map(({ settle, apiKey, auto: orderAuto, ...o }) => ({
         ...o,
         settle: settle && { ...settle, token: undefined },
@@ -1150,55 +1814,165 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       });
     }
 
+    if (p === '/guide/zh' || p === '/apps/zh' || p === '/guide-zh.html') {
+      res.writeHead(302, { ...securityHeaders(), location: '/guide', 'cache-control': 'no-cache' });
+      res.end();
+      return;
+    }
+
+    if (p === '/pricing' || p === '/rates') {
+      return sendSsrOrDataset(req, res, renderPricingPageHtml(), 'text/html; charset=utf-8');
+    }
+    if (p === '/pricing.json') {
+      return sendSsrOrDataset(req, res, renderPricingJson(), 'application/json; charset=utf-8', true);
+    }
+    if (p === '/pricing.csv') {
+      return sendSsrOrDataset(req, res, renderPricingCsv(), 'text/csv; charset=utf-8', true);
+    }
+    if (p === '/datapackage.json') {
+      return sendSsrOrDataset(req, res, renderDataPackageJson(), 'application/json; charset=utf-8', true);
+    }
+    if (p === '/llms.txt') {
+      const llmsPath = path.join(webRoot, 'llms.txt');
+      let realLlms: string;
+      try {
+        realLlms = fs.realpathSync(llmsPath);
+      } catch {
+        return send(res, 404, 'not found', 'text/plain');
+      }
+      if (!realLlms.startsWith(webRootReal + path.sep)) {
+        return send(res, 404, 'not found', 'text/plain');
+      }
+      let fd: number;
+      try {
+        fd = fs.openSync(realLlms, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0) | (fs.constants.O_NOFOLLOW ?? 0));
+      } catch {
+        return send(res, 404, 'not found', 'text/plain');
+      }
+      try {
+        const llmsStat = fs.fstatSync(fd);
+        if (!llmsStat.isFile()) return send(res, 404, 'not found', 'text/plain');
+        return sendSsrOrDataset(req, res, fs.readFileSync(fd, 'utf8'), 'text/plain; charset=utf-8', true);
+      } catch {
+        return send(res, 404, 'not found', 'text/plain');
+      } finally {
+        try { fs.closeSync(fd); } catch {}
+      }
+    }
+
     m = p.match(/^\/pay\/\w+$/);
-    const file = path.join(WEB_ROOT, m ? 'checkout.html'
+    const file = path.join(webRoot, m ? 'checkout.html'
       : p === '/' || p === '/chat' ? 'chat.html'
       : p === '/buy' ? 'index.html'
+      : p === '/calculator' || p === '/calc' ? 'calculator.html'
+      : p === '/playground' ? 'playground.html'
       : p === '/guide' || p === '/apps' ? 'guide.html'
-      : p === '/guide/zh' || p === '/apps/zh' ? 'guide-zh.html'
       : p === '/network' ? 'network.html'
       : p === '/claude-code-bitcoin' ? 'claude-code-bitcoin.html'
       : p === '/claim' ? 'claim.html'
       : p);
-    if (!file.startsWith(WEB_ROOT + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    if (/(?:^|\/)\./.test(p) || !file.startsWith(webRoot + path.sep) || !fs.existsSync(file)) {
       return send(res, 404, 'not found', 'text/plain');
     }
-    const u = '; charset=utf-8';
-    const types: Record<string, string> = {
-      '.html': 'text/html' + u, '.js': 'text/javascript' + u, '.css': 'text/css' + u,
-      '.svg': 'image/svg+xml' + u, '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4',
-    };
-    const staticHeaders: http.OutgoingHttpHeaders = {
-      'content-type': types[path.extname(file)] ?? 'application/octet-stream',
-      'cache-control': 'no-cache',
-    };
-    if (closed) {
-      staticHeaders.connection = 'close';
-      closeSocketOnFinish(res);
+    let realFile: string;
+    try {
+      realFile = fs.realpathSync(file);
+    } catch {
+      return send(res, 404, 'not found', 'text/plain');
     }
-    res.writeHead(200, staticHeaders);
-    await new Promise<void>((resolveStream) => {
-      const stream = fs.createReadStream(file);
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        resolveStream();
+    if (!realFile.startsWith(webRootReal + path.sep)) {
+      return send(res, 404, 'not found', 'text/plain');
+    }
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(realFile);
+    } catch {
+      return send(res, 404, 'not found', 'text/plain');
+    }
+    if (!stat.isFile()) {
+      return send(res, 404, 'not found', 'text/plain');
+    }
+    const hydrated = hydrateSsrHtml(realFile, p);
+    if (hydrated !== undefined) {
+      return sendSsrOrDataset(req, res, hydrated, 'text/html; charset=utf-8');
+    }
+    let fd: number;
+    try {
+      fd = fs.openSync(realFile, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0) | (fs.constants.O_NOFOLLOW ?? 0));
+    } catch {
+      return send(res, 404, 'not found', 'text/plain');
+    }
+    let fdOwned = true;
+    const closeOwnedFd = () => {
+      if (!fdOwned) return;
+      fdOwned = false;
+      try { fs.closeSync(fd); } catch {}
+    };
+    try {
+      let fstat: fs.Stats;
+      try {
+        fstat = fs.fstatSync(fd);
+      } catch {
+        return send(res, 404, 'not found', 'text/plain');
+      }
+      if (!fstat.isFile()) {
+        return send(res, 404, 'not found', 'text/plain');
+      }
+      const u = '; charset=utf-8';
+      const types: Record<string, string> = {
+        '.html': 'text/html' + u, '.js': 'text/javascript' + u, '.css': 'text/css' + u,
+        '.json': 'application/json' + u,
+        '.txt': 'text/plain' + u, '.xml': 'application/xml' + u,
+        '.svg': 'image/svg+xml' + u, '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4',
       };
-      stream.once('error', () => {
-        if (!res.writableEnded) res.end();
-        finish();
+      const staticHeaders: http.OutgoingHttpHeaders = {
+        ...securityHeaders(),
+        'content-type': types[path.extname(file)] ?? 'application/octet-stream',
+        'content-length': fstat.size,
+        'cache-control': 'no-cache',
+      };
+      if (closed) {
+        staticHeaders.connection = 'close';
+        closeSocketOnFinish(res);
+      }
+      res.writeHead(200, staticHeaders);
+      if (req.method === 'HEAD' || res.destroyed || res.writableEnded) {
+        if (!res.destroyed && !res.writableEnded) res.end();
+        return;
+      }
+      await new Promise<void>((resolveStream) => {
+        let stream: fs.ReadStream;
+        try {
+          stream = fs.createReadStream(realFile, { fd, autoClose: true });
+          fdOwned = false;
+        } catch {
+          if (!res.writableEnded) res.end();
+          resolveStream();
+          return;
+        }
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          resolveStream();
+        };
+        stream.once('error', () => {
+          if (!res.writableEnded) res.end();
+          finish();
+        });
+        res.once('finish', () => {
+          if (closed && res.socket && !res.socket.destroyed) res.socket.destroySoon();
+          finish();
+        });
+        res.once('close', () => {
+          stream.destroy();
+          finish();
+        });
+        stream.pipe(res);
       });
-      res.once('finish', () => {
-        if (closed && res.socket && !res.socket.destroyed) res.socket.destroySoon();
-        finish();
-      });
-      res.once('close', () => {
-        stream.destroy();
-        finish();
-      });
-      stream.pipe(res);
-    });
+    } finally {
+      closeOwnedFd();
+    }
   }
 
   const saveBackoff = new Map<string, { attempts: number; nextAt: number }>();
@@ -1232,20 +2006,29 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
     if (o.kind === 'keytopup') return makeTopupOnce(o);
     let err = '';
     try {
-      const u = new URL(o.notifyUrl);
-      for (const [k, v] of Object.entries(signed(notifyParams(o), merchantKey(MERCHANTS, o)))) u.searchParams.set(k, v);
-      const r = await fetch(u, { signal: AbortSignal.timeout(10_000), redirect: 'error' });
-      const body = (await r.text()).trim();
-      if (body === 'success') {
+      const key = merchantKey(MERCHANTS, o);
+      const target = await resolveSafeNotifyTarget(o.notifyUrl, {
+        allowLoopback: allowLoopbackNotify,
+        lookup: notifyLookup,
+      });
+      for (const [k, v] of Object.entries(signed(notifyParams(o), key))) {
+        target.url.searchParams.set(k, v);
+      }
+      const r = await sendPinnedNotifyRequest(target, {
+        maxBytes: MAX_UPSTREAM_ERROR_BYTES,
+        timeoutMs: 10_000,
+      });
+      const body = r.body.trim();
+      if (r.status >= 200 && r.status < 300 && body === 'success') {
         const prevNotify = { ...o.notify };
         o.notify = { ...o.notify, done: true, doneAt: Date.now(), lastError: undefined };
         if (!saveOrderUpdate(o, () => { o.notify = prevNotify; }, `📨 ${o.id} → merchant`)) return;
         console.log(`📨 ${o.id} → merchant: success`);
         return;
       }
-      err = `HTTP ${r.status}: ${body.slice(0, 80)}`;
+      err = `HTTP ${r.status}: ${sanitizeLogSnippet(body, 80)}`;
     } catch (e) {
-      err = (e as Error).message;
+      err = sanitizeLogSnippet((e as Error).message, 200);
     }
     recordNotifyFailure(o, err, '📨');
   }
@@ -1456,7 +2239,7 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         }
         if (isClientAbortError(e, req, res)) return;
         console.error(e);
-        if (!res.headersSent && !res.destroyed) send(res, 500, { error: (e as Error).message });
+        if (!res.headersSent && !res.destroyed) send(res, 500, { error: 'internal server error' });
       })
       .finally(() => {
         res.off('close', onAbort);
@@ -1548,6 +2331,8 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
         await Promise.allSettled([...inFlight]);
       }
       funnel.flush();
+      gw.close?.();
+      if (ownsLedgerLock) ledger.releaseLock();
     })();
     return closePromise;
   }

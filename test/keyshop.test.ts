@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { aliasesOf, KeyShop, PoolContendedError } from '../src/keyshop.ts';
+import { aliasesOf, KeyShop, PoolContendedError, VENDOR_NAMES } from '../src/keyshop.ts';
 import { makeKeyOrder, makeTopupOrder } from '../src/ledger.ts';
 
 test('aliasesOf: hides suffixed names only when the base model is listed too', () => {
@@ -14,6 +14,18 @@ test('aliasesOf: hides suffixed names only when the base model is listed too', (
     ['gpt-5-compat', 'gpt-5'],
   ]); // lonely-x has no base → stays listed; opus-4-max doesn't match → a real variant
   assert.equal(aliasesOf(names, undefined).size, 0); // no MODEL_ALIAS_SUFFIX → nothing hidden
+});
+
+test('VENDOR_NAMES: intentionally retained upstream new-api Chinese vendor labels map to English', () => {
+  assert.equal(Object.keys(VENDOR_NAMES).length, 4);
+  for (const english of Object.values(VENDOR_NAMES)) {
+    assert.equal(/[\u4e00-\u9fff]/.test(english), false);
+    assert.ok(english.length > 0);
+  }
+  assert.equal(VENDOR_NAMES['智谱'], 'Zhipu GLM');
+  assert.equal(VENDOR_NAMES['字节跳动'], 'ByteDance');
+  assert.equal(VENDOR_NAMES['阿里巴巴'], 'Alibaba Qwen');
+  assert.equal(VENDOR_NAMES['讯飞'], 'iFlytek');
 });
 
 test('KeyShop.pool() does not cache or return a stale snapshot when createKey() or topUp() mutates mid-scan', async () => {

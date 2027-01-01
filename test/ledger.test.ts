@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   Ledger, abortSettle, beginSettle, checkSubmit, decideSettle, dueForNotify, emptyLedger, finishSettle,
-  isTokenRetry, makeOrder, notifyBackoffMs, notifyParams, satsFor, tokenFingerprint,
+  isTokenRetry, makeOrder, notifyBackoffMs, notifyParams, requireNoFollowFlag, satsFor, tokenFingerprint,
 } from '../src/ledger.ts';
 
 const PID = '1001';
@@ -207,9 +207,225 @@ test('Ledger.save handles partial writeSync, rejects stalled short writes, and c
     const afterFds = fs.existsSync(fdDir) ? fs.readdirSync(fdDir).length : -1;
     assert.equal(afterFds - beforeFds, 0);
     assert.equal(fs.existsSync(file + '.tmp'), false);
+    assert.deepEqual(
+      fs.readdirSync(dir).filter((f) => f.endsWith('.tmp')),
+      [],
+    );
     assert.equal(fs.readFileSync(file, 'utf8'), validAfterChunk);
   } finally {
     fs.writeSync = origWriteSync;
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Ledger.save uses random O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW temp file and resists symlink/pre-existing temp hijack', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-symlink-'));
+  const victimDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-victim-'));
+  const file = path.join(dir, 'ledger.json');
+  const victim = path.join(victimDir, 'victim.txt');
+  const origOpenSync = fs.openSync;
+  try {
+    fs.writeFileSync(victim, 'UNTOUCHED-VICTIM', 'utf8');
+    // 1. Pre-planted predictable <file>.tmp symlink must NOT be followed or clobber victim
+    fs.symlinkSync(victim, `${file}.tmp`);
+
+    const observedOpens: Array<{ p: string; flags: number; mode: number }> = [];
+    (fs as any).openSync = (p: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+      const ps = String(p);
+      if (ps.startsWith(`${file}.`) && ps.endsWith('.tmp')) {
+        observedOpens.push({ p: ps, flags: Number(flags), mode: Number(mode) });
+      }
+      return origOpenSync(p, flags as any, mode as any);
+    };
+
+    const l = new Ledger(file);
+    newOrder(l.data);
+    l.data.proofs.push('safe-proof-1');
+    l.save();
+    l.data.proofs.push('safe-proof-2');
+    l.save();
+
+    assert.equal(observedOpens.length, 2);
+    assert.notEqual(observedOpens[0].p, observedOpens[1].p, 'temp suffix must be unpredictable/random');
+    assert.match(path.basename(observedOpens[0].p), /^ledger\.json\.[0-9a-f]{16}\.tmp$/);
+    const expectedFlags =
+      fs.constants.O_CREAT |
+      fs.constants.O_EXCL |
+      fs.constants.O_WRONLY |
+      requireNoFollowFlag();
+    for (const op of observedOpens) {
+      assert.equal(op.flags & expectedFlags, expectedFlags, 'must open with O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW');
+      assert.equal(op.mode, 0o600, 'temp file must be created with 0600 permissions');
+    }
+    assert.equal(fs.readFileSync(victim, 'utf8'), 'UNTOUCHED-VICTIM');
+    assert.equal(fs.lstatSync(`${file}.tmp`).isSymbolicLink(), true);
+    assert.deepEqual(
+      fs.readdirSync(dir).filter((f) => f !== 'ledger.json' && f !== 'ledger.json.tmp'),
+      [],
+      'no random temp files left behind',
+    );
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    assert.deepEqual(new Ledger(file).data.proofs, ['safe-proof-1', 'safe-proof-2']);
+
+    // 2. If an attacker somehow pre-creates the exact temp path as a symlink or regular file,
+    //    O_CREAT|O_EXCL|O_NOFOLLOW fails closed without touching victim or deleting pre-existing file
+    const preExistingTmp = path.join(dir, 'preexisting-collision.tmp');
+    fs.symlinkSync(victim, preExistingTmp);
+    (fs as any).openSync = (p: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+      const ps = String(p);
+      if (ps.startsWith(`${file}.`) && ps.endsWith('.tmp')) {
+        return origOpenSync(preExistingTmp, flags as any, mode as any);
+      }
+      return origOpenSync(p, flags as any, mode as any);
+    };
+    assert.throws(() => l.save(), (err: any) => err && (err.code === 'EEXIST' || err.code === 'ELOOP'));
+    assert.equal(fs.readFileSync(victim, 'utf8'), 'UNTOUCHED-VICTIM');
+    assert.equal(fs.lstatSync(preExistingTmp).isSymbolicLink(), true);
+
+    const preExistingFile = path.join(dir, 'preexisting-regular.tmp');
+    fs.writeFileSync(preExistingFile, 'KEEP-ME', 'utf8');
+    (fs as any).openSync = (p: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+      const ps = String(p);
+      if (ps.startsWith(`${file}.`) && ps.endsWith('.tmp')) {
+        return origOpenSync(preExistingFile, flags as any, mode as any);
+      }
+      return origOpenSync(p, flags as any, mode as any);
+    };
+    assert.throws(() => l.save(), (err: any) => err && err.code === 'EEXIST');
+    assert.equal(fs.readFileSync(preExistingFile, 'utf8'), 'KEEP-ME');
+  } finally {
+    fs.openSync = origOpenSync;
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(victimDir, { recursive: true, force: true });
+  }
+});
+
+test('Ledger.save fails closed if O_NOFOLLOW is unsupported, retries transient EEXIST up to 3 attempts, and blocks post-open temp/parent swaps', () => {
+  // 1. Fail-closed O_NOFOLLOW check (never downgrades to 0)
+  assert.throws(() => requireNoFollowFlag({}), /O_NOFOLLOW/);
+  assert.throws(() => requireNoFollowFlag({ O_NOFOLLOW: undefined }), /O_NOFOLLOW/);
+  assert.throws(() => requireNoFollowFlag({ O_NOFOLLOW: 0 }), /O_NOFOLLOW/);
+  assert.equal(requireNoFollowFlag(), fs.constants.O_NOFOLLOW);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-postopen-'));
+  const victimDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-postopen-victim-'));
+  const file = path.join(dir, 'ledger.json');
+  const victim = path.join(victimDir, 'victim.txt');
+  const origOpenSync = fs.openSync;
+  const origFsyncSync = fs.fsyncSync;
+  const origRenameSync = fs.renameSync;
+  try {
+    fs.writeFileSync(victim, 'VICTIM-UNCHANGED', 'utf8');
+    const l = new Ledger(file);
+    newOrder(l.data);
+    l.data.proofs.push('baseline-proof');
+    l.save();
+    const baseline = fs.readFileSync(file, 'utf8');
+
+    // 2. Transient EEXIST on first 2 attempts retries and succeeds on 3rd attempt
+    let openAttempts = 0;
+    const collisionErr = Object.assign(new Error('EEXIST: file already exists'), { code: 'EEXIST' });
+    (fs as any).openSync = (p: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+      const ps = String(p);
+      if (ps.startsWith(`${file}.`) && ps.endsWith('.tmp')) {
+        openAttempts++;
+        if (openAttempts < 3) throw collisionErr;
+      }
+      return origOpenSync(p, flags as any, mode as any);
+    };
+    l.data.proofs.push('retry-success');
+    l.save();
+    assert.equal(openAttempts, 3, 'should retry EEXIST and succeed on attempt 3');
+    assert.deepEqual(new Ledger(file).data.proofs, ['baseline-proof', 'retry-success']);
+
+    // 3. Persistent EEXIST exhausts exactly 3 attempts and throws EEXIST
+    let exhaustedAttempts = 0;
+    (fs as any).openSync = (p: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+      const ps = String(p);
+      if (ps.startsWith(`${file}.`) && ps.endsWith('.tmp')) {
+        exhaustedAttempts++;
+        throw collisionErr;
+      }
+      return origOpenSync(p, flags as any, mode as any);
+    };
+    assert.throws(() => l.save(), (err: any) => err && err.code === 'EEXIST');
+    assert.equal(exhaustedAttempts, 3, 'should cap EEXIST retries at 3 attempts');
+    fs.openSync = origOpenSync;
+
+    // 4. Post-open temp file swap (symlink planted at tmp path after openSync, before renameSync)
+    const savedBeforeSwap = fs.readFileSync(file, 'utf8');
+    let capturedTmp = '';
+    let renameCalled = false;
+    (fs as any).openSync = (p: fs.PathLike, flags?: fs.OpenMode, mode?: fs.Mode) => {
+      const ps = String(p);
+      if (ps.startsWith(`${file}.`) && ps.endsWith('.tmp')) capturedTmp = ps;
+      return origOpenSync(p, flags as any, mode as any);
+    };
+    (fs as any).fsyncSync = (fd: number) => {
+      origFsyncSync(fd);
+      if (capturedTmp && fs.existsSync(capturedTmp) && !fs.lstatSync(capturedTmp).isSymbolicLink()) {
+        fs.unlinkSync(capturedTmp);
+        fs.symlinkSync(victim, capturedTmp);
+      }
+    };
+    (fs as any).renameSync = (oldPath: fs.PathLike, newPath: fs.PathLike) => {
+      renameCalled = true;
+      return origRenameSync(oldPath, newPath);
+    };
+    l.data.proofs.push('swapped-symlink-must-not-land');
+    assert.throws(() => l.save(), /replaced before rename/);
+    assert.equal(renameCalled, false, 'renameSync must not run after post-open symlink swap');
+    assert.equal(fs.readFileSync(file, 'utf8'), savedBeforeSwap);
+    assert.equal(fs.readFileSync(victim, 'utf8'), 'VICTIM-UNCHANGED');
+    assert.equal(fs.lstatSync(capturedTmp).isSymbolicLink(), true, 'cleanup must not unlink attacker symlink');
+    fs.unlinkSync(capturedTmp);
+
+    // 5. Post-open temp file swap with a DIFFERENT regular file (different inode)
+    capturedTmp = '';
+    renameCalled = false;
+    (fs as any).fsyncSync = (fd: number) => {
+      origFsyncSync(fd);
+      if (capturedTmp && fs.existsSync(capturedTmp)) {
+        fs.unlinkSync(capturedTmp);
+        fs.writeFileSync(capturedTmp, '{"injected":true}', 'utf8');
+      }
+    };
+    assert.throws(() => l.save(), /replaced before rename/);
+    assert.equal(renameCalled, false, 'renameSync must not run after post-open regular-file inode swap');
+    assert.equal(fs.readFileSync(file, 'utf8'), savedBeforeSwap);
+    fs.unlinkSync(capturedTmp);
+
+    // 6. Post-open parent directory swap (dir renamed & replaced with a new directory inode before renameSync)
+    const dirBak = `${dir}-bak`;
+    let dirSwapped = false;
+    capturedTmp = '';
+    renameCalled = false;
+    (fs as any).fsyncSync = (fd: number) => {
+      origFsyncSync(fd);
+      if (!dirSwapped && capturedTmp) {
+        dirSwapped = true;
+        origRenameSync(dir, dirBak);
+        fs.mkdirSync(dir);
+        fs.linkSync(path.join(dirBak, path.basename(capturedTmp)), capturedTmp);
+      }
+    };
+    try {
+      assert.throws(() => l.save(), /parent directory changed before rename/);
+      assert.equal(renameCalled, false, 'renameSync must not run after parent directory inode swap');
+      assert.equal(dirSwapped, true);
+    } finally {
+      if (dirSwapped) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        origRenameSync(dirBak, dir);
+      }
+    }
+    assert.equal(fs.readFileSync(file, 'utf8'), savedBeforeSwap);
+    assert.notEqual(baseline, savedBeforeSwap);
+  } finally {
+    fs.openSync = origOpenSync;
+    fs.fsyncSync = origFsyncSync;
+    fs.renameSync = origRenameSync;
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(victimDir, { recursive: true, force: true });
   }
 });

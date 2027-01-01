@@ -1,7 +1,7 @@
 # Demo stack for the bitcoin++ Berlin hackathon: a private copy of the relay (same image, same
 # channels) whose only payment method is the cashu-epay Bitcoin gateway.
 #
-# Fully isolated from production (/opt/new-api-relay): own compose project, own network,
+# Fully isolated from production (/opt/upstream-relay): own compose project, own network,
 # own MySQL, no Redis, own ports. Nothing here references a production container.
 #
 #   :8530  new-api demo   (http://<server-ip>:8530)
@@ -97,7 +97,8 @@ services:
       MINT_URL: "${MINT_URL:-https://testnut.cashu.space}"
       FIAT: "${FIAT:-eur}" # new-api money = top-up units × Price; sync-channels.sh sets Price in € (and the key shop uses it)
       ORDER_TTL_MIN: "30"
-      CHECKOUT_TAB: "${CHECKOUT_TAB:-cashu}" # testnut pays its own invoices, so don't open on ⚡ (switch-mint.sh sets ln for a real mint)
+      CHECKOUT_TAB: "${CHECKOUT_TAB:-stable}" # default to stablecoins (falls back to ln/cashu when rails are off)
+      TRUST_PROXY: "${TRUST_PROXY:-1}" # behind cloudflared named tunnel; set 0 for direct exposure
       # admin page shows the withdrawn token so it can be copied; fine for testnut, set 0 for a real mint on plain http
       WITHDRAW_TOKEN_OVER_HTTP: "${WITHDRAW_TOKEN_OVER_HTTP:-1}"
       TZ: "Europe/Berlin"

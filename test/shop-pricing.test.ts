@@ -57,6 +57,7 @@ test('three currencies lock account principal, settle BTC, and top up the same k
       BTC_RPC_PASSWORD: 'test',
       DATA_DIR: dir,
       FIAT: 'eur',
+      ENABLED_CURRENCIES: 'eur,usd,cny',
       BTC_PRICE: '100000',
       USD_PER_EUR: '1.2',
       USD_PER_CNY: '0.15',

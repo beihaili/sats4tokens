@@ -12,11 +12,11 @@ once**, even if the gateway is killed mid-payment.
 Built at [bitcoin++ Berlin 2026](https://btcpp.dev) (payments edition) for a real shop: our AI API relay
 (310 users, ~12 billion tokens a month), which runs [new-api](https://github.com/QuantumNous/new-api).
 
-**Live (mainnet, real sats):** key shop <https://sats4tokens.bhbtc.xyz/> · console of our EU relay <https://btc.bhbtc.xyz/>
+**Live (mainnet, real USDC & sats):** key shop <https://sats4tokens.com/> · API endpoint <https://api.sats4tokens.com/>
 
 **Slides:** [docs/slides.pdf](docs/slides.pdf)
 
-**Docs:** [user guide](docs/user-guide.md) · [app & model setup](docs/apps.md) ([中文](docs/apps.zh.md)) · [self-hosting](docs/self-hosting.md) · [HTTP API](docs/api.md) · [how it works](docs/how-it-works.md)
+**Docs:** [user guide](docs/user-guide.md) · [app & model setup](docs/apps.md) · [self-hosting](docs/self-hosting.md) · [HTTP API](docs/api.md) · [how it works](docs/how-it-works.md)
 
 ![Pick an amount, pay with Lightning or Cashu, get a key](docs/images/2-flow.png)
 
@@ -36,7 +36,7 @@ real-name account, and every API call ends up tied to an ID card.
 
 ## Key shop: pay, get a key
 
-Open `/`, pick 1 / 10 / 100 / 500 in EUR, USD or CNY (EUR by default), pay with ⚡ or 🥜, and the checkout page shows an API key **with its
+Open `/`, pick 1 / 10 / 100 / 500 in USD or EUR (additional currencies opt-in via `ENABLED_CURRENCIES`), pay with ⚡ or 🥜, and the checkout page shows an API key **with its
 endpoint**, capped at exactly what you paid. No signup, no email, no password — **the key is the account**.
 
 - The key is a new-api token of one pool user, with its own hard quota: €1 buys exactly the quota €1 buys in the relay's console.
@@ -150,7 +150,7 @@ EPAY_KEY=demo-key GATEWAY=http://127.0.0.1:8091 npm run cli balance  # or: withd
 | `NEWAPI_URL`, `NEWAPI_USER_ID`, `NEWAPI_TOKEN`, `KEY_BASE_URL` | turn on the key shop: new-api URL, pool user id + its personal access token, endpoint shown with the key (default new-api's ServerAddress + `/v1`). Key prices use new-api's top-up `Price`, which must be in `FIAT` |
 | `POOL_RESERVE`, `POOL_ALERT` | key shop: quota (in `FIAT`) never sold from the pool, default `10`; warn in the log below this much, default `30` |
 | `MINT_URL` | Cashu mint (default `https://testnut.cashu.space`) |
-| `FIAT`, `BTC_PRICE` | order currency (default `cny`; our EU relay uses `eur`); fixed price for offline tests |
+| `FIAT`, `BTC_PRICE` | order currency (`eur` or `usd`; our EU relay uses `eur`); fixed price for offline tests |
 | `ADMIN_KEY` | operator page key |
 | `UPSTREAMS_FILE` | turn on the `/network` page: snapshot from `scripts/export-upstreams.ts` (optional) |
 | `MODEL_ALIAS_SUFFIX` | regex of alias suffixes (e.g. `-alt$`): extra routes of one model stay callable but are left out of `/api/models` and `/network` (optional) |
@@ -164,7 +164,7 @@ one Cashu token (always written to `DATA_DIR/withdrawals/` before the proofs lea
 ### Top-ups
 
 The gateway also plugs into new-api's built-in online-payment settings, so existing users get a Bitcoin
-button on the top-up page. In new-api → 支付设置: `PayAddress` = gateway URL, `EpayId` = `EPAY_PID`,
+button on the top-up page. In new-api → Payment Settings: `PayAddress` = gateway URL, `EpayId` = `EPAY_PID`,
 `EpayKey` = `EPAY_KEY`, `PayMethods` = `[{"name":"Bitcoin","color":"#f7931a","type":"bitcoin"}]`.
 new-api redirects the customer to `/submit.php` with a signed form; after payment the gateway sends a
 signed callback, retried until new-api confirms. `scripts/fake-merchant.ts` stands in for new-api locally.

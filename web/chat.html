@@ -4,24 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
-  <title>Sats4Tokens — chat with any AI, pay in sats</title>
-  <meta name="description" content="Chat with AI free, no signup. Claude, GPT and more models with a key from €1 in bitcoin (Lightning or Cashu). No account, no KYC.">
+  <title>Sats4Tokens — chat with any AI, pay in USDC or sats</title>
+  <meta name="description" content="Chat with AI free, no signup. Claude, GPT, DeepSeek and more with a key from $1 in Base/Solana USDC, Tron USDT, Lightning, or Cashu. No account, no KYC.">
   <!-- link previews (X, Telegram, Discord …): crawlers need absolute URLs, so a self-hosted copy points these at its own domain -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sats4Tokens">
-  <meta property="og:title" content="Sats4Tokens — chat with any AI, pay in sats">
-  <meta property="og:description" content="Chat free, no signup. Claude, GPT and more models with a key from €1 in bitcoin. No account, no KYC.">
-  <meta property="og:url" content="https://sats4tokens.bhbtc.xyz/">
-  <meta property="og:image" content="https://sats4tokens.bhbtc.xyz/og-card.png">
+  <meta property="og:title" content="Sats4Tokens — chat with any AI, pay in USDC or sats">
+  <meta property="og:description" content="Chat free, no signup. Claude, GPT, DeepSeek and more with a key from $1 in USDC, USDT, Lightning, or Cashu. No account, no KYC.">
+  <meta property="og:url" content="https://sats4tokens.com/">
+  <link rel="canonical" href="https://sats4tokens.com/">
+  <meta property="og:image" content="https://sats4tokens.com/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Sats4Tokens: pay from €1 in bitcoin, get a capped API key, use any model">
+  <meta property="og:image:alt" content="Sats4Tokens: pay from $1 in USDC/USDT, Lightning, or Cashu for a capped AI API key">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#16171b" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/chat.css?v=20261211">
+  <link rel="alternate" type="text/markdown" href="/llms.txt">
+  <link rel="alternate" type="application/json" href="/pricing.json">
+  <link rel="alternate" type="text/csv" href="/pricing.csv">
+  <link rel="stylesheet" href="/chat.css?v=20261226">
 </head>
 <body>
   <div class="app">
@@ -30,13 +34,13 @@
         <a class="brand" href="/"><img src="/mark.svg" alt="" width="40" height="25"><span>Sats<i>4</i>Tokens</span></a>
         <button id="side-close" class="icon only-narrow" type="button" aria-label="Close menu">✕</button>
       </div>
-      <button id="new-chat" class="new-chat" type="button">＋ New chat</button>
+      <button id="new-chat" class="new-chat" type="button">+ New chat</button>
       <nav id="chats" class="chats" aria-label="Your chats"></nav>
       <!-- without a key: today's free messages, and the way to more models -->
       <div id="guest" class="wallet" hidden>
         <div class="wallet-row"><span class="muted">Free today</span> <b id="free-left">—</b></div>
         <div id="free-bar" class="bar"><i></i></div>
-        <p class="muted small">Claude, GPT and all other models with a key. Pay in sats, no account.</p>
+        <p class="muted small">Claude, GPT and all other models with a key. Pay in Base/Solana USDC, Tron USDT, Lightning, or Cashu.</p>
         <a class="btn" id="side-buy" href="/buy">Get a key</a>
         <div class="wallet-row small"><button type="button" class="linkish key-open">I have a key</button>
           <a class="linkish" href="/claim">Free trial</a></div>
@@ -46,7 +50,7 @@
           <button id="bal-refresh" class="icon small" type="button" aria-label="Refresh balance" title="Refresh balance">↻</button></div>
         <div id="bal-bar" class="bar"><i></i></div>
         <p id="bal-note" class="muted small" hidden></p>
-        <button id="topup-open" class="btn accent" type="button">Top up with sats</button>
+        <button id="topup-open" class="btn accent" type="button">Top up (USDC / sats)</button>
         <div class="wallet-row wallet-key small">
           <span id="key-hint" class="muted mono" title="Click to copy your full API key"></span>
           <button id="key-copy" type="button" class="linkish key-copy" aria-label="Copy full API key">Copy</button>
@@ -62,7 +66,7 @@
         </div>
       </div>
       <p class="side-foot muted small">Chats stay in this browser only.<br>
-        <a href="/buy">Buy key</a> · <a href="/guide">Setup guide</a> (<a href="/guide/zh" lang="zh-CN">中文</a>) · <a href="/claim">Free trial</a> · <a href="/network">Network</a> · <a href="https://github.com/beihaili/sats4tokens">GitHub</a></p>
+        <a href="/buy">Buy key</a> · <a href="/pricing">Pricing</a> · <a href="/calculator">Calculator</a> · <a href="/playground">Playground</a> · <a href="/guide">Setup guide</a> · <a href="/claim">Free trial</a> · <a href="/network">Network</a> · <a href="https://github.com/sats4tokens/sats4tokens">GitHub</a></p>
     </aside>
     <div id="scrim" class="scrim" hidden></div>
 
@@ -87,7 +91,7 @@
         <textarea id="sys" rows="3" placeholder="e.g. Answer briefly. Use British spelling."></textarea>
       </div>
 
-      <section id="thread" class="thread" aria-live="polite"></section>
+      <section id="thread" class="thread" aria-live="polite"><!--SSR_THREAD_FALLBACK--></section>
 
       <form id="composer" class="composer">
         <!-- a paid model picked without a key -->
@@ -130,18 +134,18 @@
       <p class="muted small">The key and your chats stay in this browser. Like any AI API, we and the model provider
         see the messages you send, so keep identifying details out of them.</p>
     </form>
-    <p class="buy-line small">No key yet? <a href="/buy">Get one with Lightning or Cashu →</a></p>
+    <p class="buy-line small">No key yet? <a href="/buy">Get one with USDC, Lightning, or Cashu →</a></p>
   </dialog>
 
   <dialog id="topup" class="dlg">
     <form method="dialog" class="dlg-head"><b>Top up this key</b> <button class="icon" aria-label="Close">✕</button></form>
-    <p class="muted small">Same key, more balance. You pay on the next page (Lightning, Cashu or stablecoins), then come back here.</p>
+    <p class="muted small">Same key, more balance. You pay on the next page (Base/Solana USDC, Tron TRC-20 USDT, Lightning, or Cashu), then come back here.</p>
     <label class="small">Currency <select id="topup-currency" aria-label="Payment currency">
-      <option value="eur">EUR €</option><option value="usd">USD $</option><option value="cny">CNY ¥</option></select></label>
+      <option value="usd">USD $</option><option value="eur">EUR €</option></select></label>
     <div id="topup-amounts" class="amounts"></div>
     <p id="topup-msg" class="muted small" hidden></p>
   </dialog>
 
-  <script type="module" src="/chat.js?v=20261211"></script>
+  <script type="module" src="/chat.js?v=20261226"></script>
 </body>
 </html>

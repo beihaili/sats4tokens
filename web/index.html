@@ -4,22 +4,26 @@
   <meta charset="utf-8">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <title>Sats4Tokens — Claude Code on sats, ~60% below list price</title>
+  <title>Sats4Tokens — Claude Code on USDC &amp; sats, ~60% below list price</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Claude Opus, Fable and GPT for bitcoin, about 60% below list price. Pay with Lightning or Cashu ecash, get an API key that works in Claude Code. No signup, no KYC. From €1.">
+  <meta name="description" content="Claude Opus, Fable, GPT, and DeepSeek ~60% below list price. Pay with Base/Solana USDC, Tron USDT, Lightning, or Cashu ecash. No signup, no KYC. From $1 / €1.">
   <!-- link previews (X, Telegram, Discord …): crawlers need absolute URLs, so a self-hosted copy points these at its own domain -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sats4Tokens">
-  <meta property="og:title" content="Sats4Tokens — Claude Code on sats, ~60% below list price">
-  <meta property="og:description" content="Claude Opus, Fable and GPT for bitcoin, about 60% below list price. Pay with Lightning or Cashu, get a key that works in Claude Code. No signup, no KYC.">
-  <meta property="og:url" content="https://sats4tokens.bhbtc.xyz/buy">
-  <meta property="og:image" content="https://sats4tokens.bhbtc.xyz/og-card.png">
+  <meta property="og:title" content="Sats4Tokens — Claude Code on USDC &amp; sats, ~60% below list price">
+  <meta property="og:description" content="Claude Opus, Fable, GPT, and DeepSeek ~60% below list price. Pay with Base/Solana USDC, Tron USDT, Lightning, or Cashu. No signup, no KYC.">
+  <meta property="og:url" content="https://sats4tokens.com/buy">
+  <link rel="canonical" href="https://sats4tokens.com/buy">
+  <meta property="og:image" content="https://sats4tokens.com/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Sats4Tokens: pay from €1 in bitcoin, get a capped API key, use any model">
+  <meta property="og:image:alt" content="Sats4Tokens: pay from $1 in USDC/USDT, Lightning, or Cashu for a capped AI API key">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/style.css?v=20261224">
+  <link rel="alternate" type="text/markdown" href="/llms.txt">
+  <link rel="alternate" type="application/json" href="/pricing.json">
+  <link rel="alternate" type="text/csv" href="/pricing.csv">
+  <link rel="stylesheet" href="/style.css?v=20261226">
 </head>
 <body class="home">
   <main class="checkout">
@@ -28,10 +32,13 @@
       <nav class="nav" aria-label="Site navigation">
         <a href="/">Chat</a>
         <a href="/buy" aria-current="page">Buy key</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/calculator">Calculator</a>
+        <a href="/playground">Playground</a>
         <a href="/guide">Setup guide</a>
         <a href="/claim">Free trial</a>
         <a href="/network">Network</a>
-        <a href="https://github.com/beihaili/sats4tokens">GitHub</a>
+        <a href="https://github.com/sats4tokens/sats4tokens">GitHub</a>
       </nav>
     </header>
 
@@ -39,10 +46,10 @@
       <div class="hero-copy">
         <div class="hero-eyebrow">
           <span class="s4t-pulse" aria-hidden="true"></span>
-          <span><strong id="hero-presence-n">1</strong> <span id="hero-presence-w">builder browsing</span> · Lightning &amp; Cashu · No KYC</span>
+          <span><strong id="hero-presence-n">1</strong> <span id="hero-presence-w">builder browsing</span> · USDC, Lightning &amp; Cashu · No KYC</span>
         </div>
-        <h1>Claude Code on sats, <span id="off">~60%</span> below list price.</h1>
-        <p class="lede">Pay with Lightning or Cashu, get an API key for Claude, GPT, DeepSeek and more. No signup, no email, no KYC.</p>
+        <h1>Claude Code on USDC &amp; sats, <span id="off">~60%</span> below list price.</h1>
+        <p class="lede">Pay with Base/Solana USDC, Tron TRC-20 USDT, Lightning, or Cashu — from $1 / €1. Get a capped API key for Claude, GPT, DeepSeek and more. No signup, no email, no KYC.</p>
         <div class="hero-cta-row">
           <a class="start" href="#s1">Get a key ↓</a>
           <button id="hero-play-btn" type="button" class="arcade-cta-btn">⚡ Play Sats-to-Tokens (20s)</button>
@@ -141,7 +148,7 @@
             <span class="s4t-plaque-body">
               <span class="s4t-plaque-top"><b>Anthropic</b><em class="s4t-plaque-badge">Live API</em></span>
               <span class="s4t-plaque-model">Claude Opus 5.5</span>
-              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">Loading…</span><span class="s4t-plaque-sats"></span></span>
+              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">$7.30 / 1M out</span><span class="s4t-plaque-sats">≈ 7,609 sat</span></span>
             </span>
           </button>
 
@@ -163,7 +170,7 @@
             <span class="s4t-plaque-body">
               <span class="s4t-plaque-top"><b>OpenAI</b><em class="s4t-plaque-badge">Live API</em></span>
               <span class="s4t-plaque-model">GPT-6.1 Sol</span>
-              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">Loading…</span><span class="s4t-plaque-sats"></span></span>
+              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">$0.79 / 1M out</span><span class="s4t-plaque-sats">≈ 825 sat</span></span>
             </span>
           </button>
 
@@ -175,8 +182,8 @@
             </span>
             <span class="s4t-plaque-body">
               <span class="s4t-plaque-top"><b>Google</b><em class="s4t-plaque-badge">Live API</em></span>
-              <span class="s4t-plaque-model">Gemini</span>
-              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">Loading…</span><span class="s4t-plaque-sats"></span></span>
+              <span class="s4t-plaque-model">Gemini Pro</span>
+              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">$2.00 / 1M out</span><span class="s4t-plaque-sats">≈ 2,081 sat</span></span>
             </span>
           </button>
 
@@ -190,7 +197,7 @@
             <span class="s4t-plaque-body">
               <span class="s4t-plaque-top"><b>DeepSeek</b><em class="s4t-plaque-badge">Live API</em></span>
               <span class="s4t-plaque-model">DeepSeek Flash</span>
-              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">Loading…</span><span class="s4t-plaque-sats"></span></span>
+              <span class="s4t-plaque-meta"><span class="s4t-plaque-price">$1.14 / 1M out</span><span class="s4t-plaque-sats">≈ 1,189 sat</span></span>
             </span>
           </button>
         </div>
@@ -200,7 +207,7 @@
           <div class="s4t-bd-main">
             <span id="s4t-bd-vendor" class="s4t-bd-vendor" style="--v-col:#d97757">Anthropic</span>
             <code id="s4t-bd-model" class="s4t-bd-model">claude-opus-5-5</code>
-            <span id="s4t-bd-rates" class="s4t-bd-rates">Loading live sats/1M breakdown…</span>
+            <span id="s4t-bd-rates" class="s4t-bd-rates">In $1.46 (≈ 1,522 sat) · Out $7.30 (≈ 7,609 sat) per 1M</span>
             <span id="s4t-bd-savings" class="s4t-bd-savings" hidden></span>
           </div>
           <div class="s4t-bd-actions">
@@ -213,7 +220,7 @@
       <!-- the whole purchase at a glance; each step below has a default, so a buyer can pay right away -->
       <nav class="flow" aria-label="How buying works">
         <a href="#s1"><i>1</i><b>Pick models</b><span>see prices</span></a>
-        <a href="#s2"><i>2</i><b>Choose an amount</b><span>from €1</span></a>
+        <a href="#s2"><i>2</i><b>Choose an amount</b><span>from $1 / €1</span></a>
         <a href="#s3"><i>3</i><b>Choose your app</b><span>Claude Code, Codex …</span></a>
         <a href="#s4"><i>4</i><b>Pay &amp; paste</b><span>key in seconds</span></a>
       </nav>
@@ -226,15 +233,20 @@
         <p class="lede">One key works with all <span class="nmodels">available</span> models, so you can't pick wrong. Tick what you plan to use and step 2 shows how far each amount goes.</p>
       </div>
       <div class="step-body">
-        <div id="picks" class="picks"><p class="hint">Loading models…</p></div>
-        <p id="picks-note" class="hint"></p>
+        <div id="picks" class="picks">
+          <div class="pickcard"><code>claude-opus-5-5</code><span class="pc-label">Claude Opus 5.5 (Anthropic)</span><span class="pc-meta">$7.3045 / 1M output (7,609 sat)</span></div>
+          <div class="pickcard"><code>claude-sonnet-5-5</code><span class="pc-label">Claude Sonnet 5.5 (Anthropic)</span><span class="pc-meta">$3.6309 / 1M output (3,783 sat)</span></div>
+          <div class="pickcard"><code>gpt-6.1-sol</code><span class="pc-label">GPT 6.1 Sol (OpenAI)</span><span class="pc-meta">$0.7918 / 1M output (825 sat)</span></div>
+          <div class="pickcard"><code>deepseek-flash</code><span class="pc-label">DeepSeek Flash (DeepSeek)</span><span class="pc-meta">$1.1413 / 1M output (1,189 sat)</span></div>
+        </div>
+        <p id="picks-note" class="hint">See the <a href="/pricing">full 51-model USD &amp; satoshi pricing table</a> or download <a href="/pricing.json">pricing.json</a> / <a href="/pricing.csv">pricing.csv</a>.</p>
         <details class="allmodels">
-          <summary>All <span class="nmodels">available</span> models &amp; prices</summary>
+          <summary>All <span class="nmodels">51</span> models &amp; prices</summary>
           <section class="models">
-            <p class="hint"><span class="unit"></span> per 1M tokens. Tick any model to add it to your picks.
+            <p class="hint"><span class="unit">USD</span> per 1M tokens. Tick any model to add it to your picks.
               <span class="badge anthropic">Claude Code</span> = also speaks the Anthropic API. "fast ×2": service_tier fast/priority costs double.
               <span class="badge">Claude Code only</span> = that route accepts Claude Code clients only.</p>
-            <div id="models"></div>
+            <div id="models"><!--SSR_BUY_MODELS--></div>
           </section>
         </details>
         <a class="next" href="#s2">Next: choose an amount ↓</a>
@@ -246,7 +258,7 @@
         <p class="step-no">Step 2 of 4</p>
         <h2>How much on the key?</h2>
         <p class="lede">The key holds what you pay, plus a bonus on larger amounts. Start small: you can top up the same key later.</p>
-        <label class="auto-row hint">Currency <select id="buy-currency" aria-label="Payment currency"><option value="eur">EUR €</option><option value="usd">USD $</option><option value="cny">CNY ¥</option></select></label>
+        <label class="auto-row hint">Currency <select id="buy-currency" aria-label="Payment currency"><option value="usd">USD $</option><option value="eur">EUR €</option></select></label>
       </div>
       <div class="step-body">
         <div id="amounts" class="amountcards" role="group" aria-label="Amount"></div>
@@ -268,7 +280,7 @@
         <p id="setup-hint" class="hint"></p>
         <textarea id="setup" rows="7" readonly spellcheck="false" aria-label="Setup preview"></textarea>
         <div class="setup-row"><button id="setup-copy" type="button" class="secondary">Copy preview</button>
-          <span class="hint">Preview only — <code>sk-your-key</code> is filled with your real key on the next page. Base URL for any OpenAI app: <code>https://sats4tokens.bhbtc.xyz/v1</code> · <a href="/guide">Full app &amp; DeepSeek guide</a> (<a href="/guide/zh" lang="zh-CN">中文</a>)</span></div>
+          <span class="hint">Preview only — <code>sk-your-key</code> is filled with your real key on the next page. Base URL for any OpenAI app: <code>https://sats4tokens.com/v1</code> · <a href="/guide">Full app &amp; DeepSeek guide</a></span></div>
         <a class="next" href="#s4">Next: pay ↓</a>
       </div>
     </section>
@@ -281,36 +293,36 @@
       </div>
       <div class="step-body">
         <dl id="summary" class="summary"></dl>
-        <button id="pay-btn" type="button" class="primary paybtn" disabled>Loading…</button>
+        <button id="pay-btn" type="button" class="primary paybtn" disabled>Choose an amount in Step 2 (or POST /api/buy)</button>
         <p id="pay-msg" class="bad" aria-live="polite" hidden></p>
         <ol class="after">
-          <li><b>Pay</b> the invoice on the next page with any wallet: <span id="methods">Lightning or a Cashu ecash token</span>.</li>
+          <li><b>Pay</b> the invoice on the next page with any wallet: <span id="methods">Base/Solana USDC, Tron TRC-20 USDT, Lightning, or Cashu ecash</span>.</li>
           <li><b>Your key appears</b> on that page seconds after payment. Bookmark it: it is your receipt, shows usage and lets you top up.</li>
           <li><b>Copy the setup</b> from step 3, now with your real key, and paste it. Done.</li>
         </ol>
         <p class="hint">Stuck, or paid but no key? DM <a href="https://x.com/sats4tokens">@sats4tokens</a> or open a
-          <a href="https://github.com/beihaili/sats4tokens/issues">GitHub issue</a> — never post your order link publicly.</p>
+          <a href="https://github.com/sats4tokens/sats4tokens/issues">GitHub issue</a> — never post your order link publicly.</p>
       </div>
     </section>
 
-    <section id="compare" class="card" hidden>
+    <section id="compare" class="card">
       <h2>Same models, fewer sats</h2>
       <div class="scroll"><table class="calls prices cmp">
-        <thead><tr><th class="name">Model</th><th>List price</th><th><a id="ppq-link">ppq.ai</a></th><th>Sats4Tokens</th></tr></thead>
-        <tbody></tbody>
+        <thead><tr><th class="name">Model</th><th>List price</th><th><a id="ppq-link" href="https://ppq.ai/models">ppq.ai</a></th><th>Sats4Tokens</th></tr></thead>
+        <tbody><!--SSR_BUY_COMPARE_ROWS--></tbody>
       </table></div>
-      <p class="hint" id="cmp-note"></p>
+      <p class="hint" id="cmp-note"><!--SSR_BUY_COMPARE_NOTE--></p>
     </section>
     <section class="about">
       <h2>Who runs this</h2>
-      <p>Sats4Tokens is the bitcoin checkout of the BHBTC relay, an AI API relay (its regular console, with an account and
-        bitcoin top-ups, is <a href="https://btc.bhbtc.xyz">btc.bhbtc.xyz</a>). The code is <a href="https://github.com/beihaili/sats4tokens">open source</a>.</p>
+      <p>Sats4Tokens is a no-KYC crypto checkout for an AI API relay supporting Base/Solana USDC, Tron USDT, Lightning, and Cashu.
+        The code is <a href="https://github.com/sats4tokens/sats4tokens">open source</a>.</p>
       <ul>
         <li><b>We never learn who you are.</b> No account, no email. A Cashu mint can't link ecash to the wallet that paid it.
           Like any AI API, we and the model provider see your prompts, so keep identifying details out of them (and use Tor if your IP matters).</li>
         <li><b>Every payment counts exactly once</b>, even if our server crashes mid-payment
-          (<a href="https://github.com/beihaili/sats4tokens/blob/main/docs/how-it-works.md">how</a>). Reopening your key page shows the same key, never a second charge.</li>
-        <li><b>For bots and agents:</b> buy, pay and fetch the key over plain HTTP, see the <a href="https://github.com/beihaili/sats4tokens/blob/main/docs/api.md">API</a>.</li>
+          (<a href="https://github.com/sats4tokens/sats4tokens/blob/main/docs/how-it-works.md">how</a>). Reopening your key page shows the same key, never a second charge.</li>
+        <li><b>For bots and agents:</b> buy, pay and fetch the key over plain HTTP, see the <a href="https://github.com/sats4tokens/sats4tokens/blob/main/docs/api.md">API</a>.</li>
       </ul>
     </section>
     <p id="support" class="hint support" hidden>Questions? <a target="_blank" rel="noopener">Ask us on Telegram</a></p>
@@ -321,8 +333,8 @@
     <button id="bar-btn" type="button" class="primary">Pay →</button>
   </div>
   <script type="module">
-    import { mountHome } from '/home.js?v=20261224';
-    import { mountArcade } from '/arcade.js?v=20261224';
+    import { mountHome } from '/home.js?v=20261226';
+    import { mountArcade } from '/arcade.js?v=20261226';
     const $ = (s) => document.querySelector(s);
     // funnel: which post brought this visitor (?ref=x, kept for this browser's later purchases), one beacon per load
     let ref = new URLSearchParams(location.search).get('ref') || '';
@@ -385,7 +397,7 @@
         return tr;
       }));
       $('#cmp-note').innerHTML = `USD per 1M input / output tokens. Hover or click any row to inspect its sats/1M breakdown above. List price = the model maker's own API price; ppq.ai = their public
-        pricing page; both checked ${c.checked}. Ours are live, converted from EUR at today's rate. Why cheaper? We buy capacity from
+        pricing page; both checked ${c.checked}. Ours are live, converted at today's rate. Why cheaper? We buy capacity from
         several upstream providers and route every call to one that works (<a href="/network">see where your requests go</a>).`;
       $('#compare').hidden = false;
       arcade.setCompare(c);

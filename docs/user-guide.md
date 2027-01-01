@@ -3,7 +3,7 @@
 You pay with Bitcoin (Lightning or Cashu ecash) and get an API key for an OpenAI-compatible endpoint.
 No signup, no email, no card. The key holds exactly what you paid and never expires.
 
-Live shop: <https://sats4tokens.bhbtc.xyz/> (mainnet, real sats). Other shops run the same software
+Live shop: <https://sats4tokens.com/> (mainnet, USDC / USDT / Lightning / Cashu). Other shops run the same software
 on their own domain; replace the URL below with theirs.
 
 ## 1. Pick models, an amount and your app
@@ -12,7 +12,7 @@ The shop walks you through four steps; each has a default, so you can also go st
 
 1. **Models.** Tick the models you plan to use (**All models & prices** lists every one, with its price per 1M
    input / output tokens). This only sizes the key: every key works with every model.
-2. **Amount.** **1, 10, 100 or 500** in EUR, USD or CNY (EUR by default). Each amount shows roughly how many chat calls
+2. **Amount.** **1, 10, 100 or 500** in USD or EUR (additional currencies opt-in via `ENABLED_CURRENCIES`). Each amount shows roughly how many chat calls
    it buys on the models you ticked. Larger amounts come with a bonus (10 +5%, 100/500 +10%; 1 has no bonus): the key
    holds that much more, at no extra cost. The same bonus applies to top-ups.
 3. **Your app.** Claude Code, Codex CLI, another OpenAI-compatible app, or your own code. You see the setup you will
@@ -65,22 +65,22 @@ Shown only when the shop has turned it on. Pick the network you send from (for e
 
 ## 3. Use the key
 
-The paid page shows the key, the endpoint (e.g. `https://sats4tokens.bhbtc.xyz/v1`) and, under **Set it up**,
+The paid page shows the key, the endpoint (e.g. `https://sats4tokens.com/v1`) and, under **Set it up**,
 a ready-to-copy setup for Claude Code, Codex CLI, another app or your own code (it opens on the one you picked in the shop).
 
-> **Looking for step-by-step client & model tutorials?** See [App & Model Setup Guide](apps.md) ([中文版](apps.zh.md)) — or open `/guide` (`/guide/zh`) on the site — for Claude Desktop, Claude Code, Codex CLI & Desktop, DeepSeek / Qwen / Gemini / Grok / MiniMax, CC Switch, OpenCode, OpenClaw, Cursor, Cline, Chatbox, Open WebUI, Image Generation, and troubleshooting.
+> **Looking for step-by-step client & model tutorials?** See [App & Model Setup Guide](apps.md) — or open `/guide` on the site — for Claude Desktop, Claude Code, Codex CLI & Desktop, DeepSeek / Qwen / Gemini / Grok / MiniMax, CC Switch, OpenCode, OpenClaw, Cursor, Cline, Chatbox, Open WebUI, Image Generation, and troubleshooting.
 
 **Environment variables** (most OpenAI-compatible tools read them):
 
 ```sh
-export OPENAI_BASE_URL=https://sats4tokens.bhbtc.xyz/v1
+export OPENAI_BASE_URL=https://sats4tokens.com/v1
 export OPENAI_API_KEY=sk-...
 ```
 
 **curl**:
 
 ```sh
-curl https://sats4tokens.bhbtc.xyz/v1/chat/completions \
+curl https://sats4tokens.com/v1/chat/completions \
   -H "Authorization: Bearer sk-..." -H "Content-Type: application/json" \
   -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"hello"}]}'
 ```
@@ -90,7 +90,7 @@ curl https://sats4tokens.bhbtc.xyz/v1/chat/completions \
 ```python
 from openai import OpenAI
 
-client = OpenAI(base_url="https://sats4tokens.bhbtc.xyz/v1", api_key="sk-...")
+client = OpenAI(base_url="https://sats4tokens.com/v1", api_key="sk-...")
 r = client.chat.completions.create(model="deepseek-flash",
                                    messages=[{"role": "user", "content": "hello"}])
 print(r.choices[0].message.content)
@@ -101,7 +101,7 @@ Use any model name from the list on the page.
 **Claude Code**: copy the Claude Code setup from the key page and paste it in a terminal. It looks like this:
 
 ```sh
-export ANTHROPIC_BASE_URL=https://sats4tokens.bhbtc.xyz
+export ANTHROPIC_BASE_URL=https://sats4tokens.com
 export ANTHROPIC_AUTH_TOKEN=sk-...
 export ANTHROPIC_MODEL=claude-opus-4-8
 export ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-opus-4-6
@@ -186,5 +186,5 @@ messages and can't link your wallet to the shop. The relay sees your API calls l
 ## Need help?
 
 - DM **[@sats4tokens](https://x.com/sats4tokens)** on X — the fastest way for payment problems.
-- Open an issue on [GitHub](https://github.com/beihaili/sats4tokens/issues) for bugs or anything public.
+- Open an issue on [GitHub](https://github.com/sats4tokens/sats4tokens/issues) for bugs or anything public.
 - Keep your `/pay/…` link and any key in the message private: anyone with them can spend the balance.

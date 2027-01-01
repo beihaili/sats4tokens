@@ -39,7 +39,7 @@ check_inflight() {
   k="$(read_env_var ADMIN_KEY)"
   [ -n "$k" ] || k="$(read_env_var EPAY_KEY)"
   [ -n "$k" ] || die "ADMIN_KEY/EPAY_KEY missing in $STACK_DIR/.env"
-  out="$(printf 'url = "%s/admin?key=%s"\n' "$GATEWAY_URL" "$k" | curl -fsS -m 15 -K - | python3 -c '
+  out="$(printf 'url = "%s/admin"\nheader = "x-admin-key: %s"\n' "$GATEWAY_URL" "$k" | curl -fsS -m 15 -K - | python3 -c '
 import json, sys, time
 j = json.load(sys.stdin)
 now = time.time() * 1000

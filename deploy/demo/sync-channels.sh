@@ -12,14 +12,41 @@
 # Re-runnable: replaces the demo's channels/abilities each time. Restarts only cashu-demo-newapi.
 set -eu
 cd "$(dirname "$0")"
-. ./.env
-PROD=new-api-relay-mysql
+load_dotenv() {
+  env_file="$1"
+  [ -f "$env_file" ] || { echo "ERROR: missing $env_file" >&2; exit 1; }
+  while IFS= read -r raw_line || [ -n "$raw_line" ]; do
+    line="${raw_line%$(printf '\r')}"
+    case "$line" in
+      ''|'#'*) continue ;;
+      export\ *) line="${line#export }" ;;
+    esac
+    case "$line" in
+      *=*)
+        key="${line%%=*}"
+        val="${line#*=}"
+        ;;
+      *) continue ;;
+    esac
+    key="$(printf '%s' "$key" | tr -d ' \t')"
+    case "$key" in
+      ''|[!A-Za-z_]*|*[!A-Za-z0-9_]*) continue ;;
+    esac
+    case "$val" in
+      \"*\") val="${val#\"}"; val="${val%\"}" ;;
+      \'*\') val="${val#\'}"; val="${val%\'}" ;;
+    esac
+    export "$key=$val"
+  done < "$env_file"
+}
+load_dotenv ./.env
+PROD="${UPSTREAM_MYSQL_CONTAINER:-upstream-relay-mysql}"
 DEMO=cashu-demo-mysql
 CONSOLE_URL=${CONSOLE_URL:?set CONSOLE_URL in .env: new-api console public URL, e.g. https://console.example.com}
 SHOP_URL=${SHOP_URL:?set SHOP_URL in .env: gateway public URL, e.g. https://shop.example.com}
 
-# Money: model prices are CNY like production's (1 unit = 500000 quota = ¥1). The demo sells and shows EUR
-# at €1 = ¥7.5, so a unit costs €0.1333…: new-api Price (top-ups; the key shop reads it too) = display rate.
+# Unit pricing: new-api stores model prices in internal quota units (1 unit = 500000 quota). The EU relay
+# sells and displays EUR at 7.5 units per €1 (UNIT_PRICE = €0.1333… per unit): new-api Price = display rate.
 UNIT_PRICE=0.133333333333
 [ "${FIAT:-}" = eur ] || { echo "set FIAT=eur in .env: the gateway charges new-api's Price in it" >&2; exit 1; }
 
@@ -34,7 +61,8 @@ PRICING_KEYS="'ModelRatio','CompletionRatio','CacheRatio','CreateCacheRatio','Mo
 
 umask 077
 mkdir -p seed
-DUMP='exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --no-tablespaces --set-gtid-purged=OFF --skip-triggers --no-create-info --complete-insert'
+trap 'rm -f seed/channels.sql seed/options.sql seed/demo-options.sql' EXIT INT TERM
+DUMP='MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot --single-transaction --no-tablespaces --set-gtid-purged=OFF --skip-triggers --no-create-info --complete-insert'
 docker exec "$PROD" sh -c "$DUMP newapi channels abilities" > seed/channels.sql 2>/dev/null
 docker exec "$PROD" sh -c "$DUMP --replace --where=\"\\\`key\\\` in ($(echo $PRICING_KEYS))\" newapi options" > seed/options.sql 2>/dev/null
 
@@ -52,7 +80,7 @@ q() { printf "REPLACE INTO options (\`key\`, value) VALUES ('%s', '%s');\n" "$1"
   q general_setting.custom_currency_symbol "€"
   q general_setting.custom_currency_exchange_rate "$UNIT_PRICE" # shown = units × rate
   # the wallet labels presets "units × USDExchangeRate" and Model Square's "Recharge" prices divide by it:
-  # = Price, so presets read 2…100 (€) and Recharge = Standard. Backend: only CNY display uses it.
+  # = Price, so presets read 2…100 (€) and Recharge = Standard (upstream new-api only uses USDExchangeRate for non-custom displays).
   q USDExchangeRate "$UNIT_PRICE"
   # top-ups are whole units: presets and minimum in units (15 = €2, … 750 = €100)
   q payment_setting.amount_options "[15,30,75,150,375,750]"
@@ -76,11 +104,12 @@ q() { printf "REPLACE INTO options (\`key\`, value) VALUES ('%s', '%s');\n" "$1"
     q RegisterEnabled false
     q PasswordRegisterEnabled false
   fi
-  # since 2026-10-04 this is the official BHBTC EU relay: no "demo" wording in anything users see
-  q SystemName "BHBTC Relay · Europe"
+  # EU relay branding: no "demo" wording in anything users see
+  q SystemName "Sats4Tokens · Europe"
   # Preserve live DB Notice unless an explicit server-local secrets/eu-notice.md override is present.
+  # Escape backslashes BEFORE single quotes so default MySQL escaping cannot break out of the literal.
   if [ -s secrets/eu-notice.md ]; then
-    q Notice "$(sed "s/'/''/g" secrets/eu-notice.md)"
+    q Notice "$(sed -e 's/\\/\\\\/g' -e "s/'/''/g" secrets/eu-notice.md)"
   fi
   # API key groups: every user here is in "default". Production's extra group offers (e.g. a video-model trial
   # group for default users) don't apply to this relay, so a new key only offers "default", described in English.
@@ -127,7 +156,7 @@ docker stop cashu-demo-newapi >/dev/null
   echo "SET FOREIGN_KEY_CHECKS=0; TRUNCATE channels; TRUNCATE abilities;"
   cat seed/channels.sql seed/options.sql seed/demo-options.sql english-logs.sql
   echo "SET FOREIGN_KEY_CHECKS=1;"
-} | docker exec -i "$DEMO" sh -c 'exec mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" newapi' 2>&1 | grep -v 'Using a password' || true
+} | docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi'
 # Derive EU-local internal-status-probe group independently of production (model-health.py depends on it).
 # Runs BEFORE site-local overlays (e.g. eu-ds41.sql) so overlay-only models keep their exact enable_groups contract.
 # Executed separately without `|| true` so any SQL error aborts before starting cashu-demo-newapi.
@@ -188,6 +217,6 @@ if [ "$PROBE_RATIO_OK" != "1" ] || [ "$PROBE_ABILITY_OK" != "1" ] || [ "$PROBE_E
 fi
 docker start cashu-demo-newapi >/dev/null
 
-docker exec "$DEMO" sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" newapi -N -e "select concat(count(*), \" channels (\", sum(status=1), \" enabled)\") from channels; select concat(count(*), \" abilities\") from abilities;"' 2>/dev/null
-rm -f seed/channels.sql seed/demo-options.sql # upstream keys, EpayKey, Turnstile secret; the DB has them now
+docker exec "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot newapi -N -e "select concat(count(*), \" channels (\", sum(status=1), \" enabled)\") from channels; select concat(count(*), \" abilities\") from abilities;"' 2>/dev/null
+rm -f seed/channels.sql seed/options.sql seed/demo-options.sql # upstream keys, EpayKey, Turnstile secret; the DB has them now
 ./export-upstreams.sh # refresh the anonymized /network snapshot
