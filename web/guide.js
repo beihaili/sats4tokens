@@ -5,7 +5,7 @@
 import {
   CC_DEFAULT, CC_SMALL, CODEX_DEFAULT, CHAT_DEFAULT,
   pickDefaultModel, pickSmallClaude, copyWithFeedback,
-} from '/setup.js?v=20261226';
+} from '/setup.js?v=20270101';
 
 function readBrandDataset(override) {
   const ds = override ?? (typeof document !== "undefined" ? document.documentElement?.dataset : undefined);
@@ -77,7 +77,6 @@ export const OTHER_MODEL_PRESETS = [
   { id: 'glm-5.4', label: 'GLM 5.4' },
   { id: 'qwen3.8-max', label: 'Qwen 3.8 Max' },
   { id: 'grok-4.7', label: 'Grok 4.7' },
-  { id: 'minimax-m3', label: 'MiniMax M3' },
 ];
 
 export function pickSonnetClaude(list = []) {
@@ -437,7 +436,7 @@ export function buildGuideSnippets({
     `# curl -s -X POST "${shellDoubleQuote(apiRoot)}/api/order/<ID>/invoice"`,
     `# curl -s -X POST "${shellDoubleQuote(apiRoot)}/api/order/<ID>/token" -H "Content-Type: application/json" -d '{"token":"cashuB..."}'`,
     '',
-    '# 3) Poll order until apiKey appears, then call any of the 51 models:',
+    '# 3) Poll order until apiKey appears, then call any supported model:',
     `curl -s "${shellDoubleQuote(apiBase)}/chat/completions" \\`,
     `  -H "Authorization: Bearer ${shellDoubleQuote(apiKey)}" \\`,
     '  -H "Content-Type: application/json" \\',
@@ -807,8 +806,16 @@ export function mountGuide() {
       if (!el) return;
       const source = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' ? el : (el.textContent || '').trim();
       void copyWithFeedback(source, btn);
+      if (typeof window.s4tTrackSetupCopy === 'function') window.s4tTrackSetupCopy();
     });
   }
+
+  void import('/shop.js?v=20270101')
+    .then((m) => m.mountKeyDrawer?.(document.getElementById('existing-key-drawer')))
+    .catch(() => {});
+  void import('/error-doctor.js?v=20270101')
+    .then((m) => m.mountErrorDoctor?.(document.getElementById('error-doctor-root')))
+    .catch(() => {});
 
   // Wire persistent verification checklist
   const CHECK_KEY = 's4t-guide-checks';
@@ -835,8 +842,8 @@ export function mountGuide() {
     .then((shopInfo) => (shopInfo && shopInfo.enabled
       ? fetch('/api/models').then((r) => (r.ok ? r.json() : null)).catch(() => null)
       : null))
-    .then((live) => (Array.isArray(live) && live.length ? live : fetch('/catalog.json?v=20261226').then((c) => (c.ok ? c.json() : null))))
-    .catch(() => fetch('/catalog.json?v=20261226').then((c) => (c.ok ? c.json() : null)))
+    .then((live) => (Array.isArray(live) && live.length ? live : fetch('/catalog.json?v=20270101').then((c) => (c.ok ? c.json() : null))))
+    .catch(() => fetch('/catalog.json?v=20270101').then((c) => (c.ok ? c.json() : null)))
     .then((d) => {
       const list = Array.isArray(d) ? d : d?.models;
       if (!Array.isArray(list) || !list.length) return;

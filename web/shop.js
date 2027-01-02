@@ -1,5 +1,5 @@
-import { money, bonusText } from './models.js?v=20261226';
-import { preferredCurrency, rememberCurrency } from './setup.js?v=20261226';
+import { money, bonusText } from './models.js?v=20270101';
+import { preferredCurrency, rememberCurrency } from './setup.js?v=20270101';
 
 /** Create a key (or key top-up) order and go to its checkout page. Throws the gateway's error message. */
 export async function buy({ money, currency, key, ref }) {
@@ -88,4 +88,97 @@ export function mountShop({ select, buttons, message, key, ref, onShop }) {
     void refresh();
   };
   void refresh();
+}
+
+/**
+ * Existing-key balance lookup & top-up drawer (bookmark-loss recovery).
+ * Calls POST /api/key, renders live remaining balance with safe DOM APIs, and mounts top-up tiers for the same key.
+ * Never persists the raw key in localStorage, sessionStorage, or the URL query string.
+ */
+export function mountKeyDrawer(root) {
+  if (!root || typeof document === 'undefined') return;
+  const form = root.querySelector('.key-drawer-form');
+  const input = root.querySelector('.key-drawer-input');
+  const submitBtn = root.querySelector('.key-drawer-check');
+  const statusEl = root.querySelector('.key-drawer-status');
+  const resultEl = root.querySelector('.key-drawer-result');
+  const metricsEl = root.querySelector('.key-drawer-metrics');
+  const selectEl = root.querySelector('.key-drawer-currency');
+  const amountsEl = root.querySelector('.key-drawer-amounts');
+  const topupMsgEl = root.querySelector('.key-drawer-topup-msg');
+  if (!form || !input || !submitBtn || !statusEl || !resultEl || !metricsEl || !selectEl || !amountsEl || !topupMsgEl) return;
+
+  const showStatus = (text, isBad = false) => {
+    statusEl.textContent = text;
+    statusEl.className = isBad ? 'key-drawer-status bad' : 'key-drawer-status hint';
+    statusEl.hidden = !text;
+  };
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const keyVal = input.value.trim();
+    if (!keyVal) {
+      showStatus('Paste an sk-… key first.', true);
+      return;
+    }
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Checking…';
+    showStatus('Checking live balance…', false);
+    resultEl.hidden = true;
+    metricsEl.replaceChildren();
+    amountsEl.replaceChildren();
+
+    try {
+      const r = await fetch('/api/key', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ key: keyVal }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        if (r.status === 404) throw new Error('Key not found in this shop. Double-check for typos or buy a new key.');
+        if (r.status === 410) throw new Error('This key no longer exists.');
+        throw new Error(data.error || `Could not check key (HTTP ${r.status}).`);
+      }
+
+      const fiat = data.fiat || 'eur';
+      const remaining = Number(data.remaining ?? 0);
+      const used = Number(data.used ?? 0);
+      const exhausted = Boolean(data.exhausted) || remaining <= 0;
+
+      const makeStat = (label, value, tone = '') => {
+        const box = document.createElement('div');
+        box.className = 'stat';
+        const b = document.createElement('b');
+        if (tone) b.className = tone;
+        b.textContent = value;
+        const s = document.createElement('span');
+        s.textContent = label;
+        box.append(b, s);
+        return box;
+      };
+
+      metricsEl.replaceChildren(
+        makeStat('Remaining balance', money(Math.max(0, remaining), fiat, remaining < 10 ? 3 : 2), exhausted ? 'bad' : ''),
+        makeStat('Spent so far', money(Math.max(0, used), fiat, used < 10 ? 3 : 2)),
+        makeStat('Key status', exhausted ? 'Exhausted' : 'Active', exhausted ? 'bad' : 'copy-feedback-ok'),
+      );
+
+      showStatus('', false);
+      resultEl.hidden = false;
+      const ref = typeof window !== 'undefined' && typeof window.s4tRef === 'function' ? window.s4tRef() : '';
+      mountShop({
+        select: selectEl,
+        buttons: amountsEl,
+        message: topupMsgEl,
+        key: keyVal,
+        ref,
+      });
+    } catch (e) {
+      showStatus(e?.message || 'Could not reach the gateway right now.', true);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Check balance';
+    }
+  });
 }

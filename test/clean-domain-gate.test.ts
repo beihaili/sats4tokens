@@ -96,7 +96,7 @@ test('public web/ and docs/ are strictly English with zero CJK, zero CNY/RMB, ze
 
     if (rel.startsWith('web/') && (rel.endsWith('.html') || rel.endsWith('.js'))) {
       for (const m of body.matchAll(/\?v=(\d{8})/g)) {
-        assert.equal(m[1], '20261226', `${rel} has stale cache-bust ?v=${m[1]}`);
+        assert.equal(m[1], '20270101', `${rel} has stale cache-bust ?v=${m[1]}`);
       }
     }
   }
@@ -233,6 +233,8 @@ test('AST/sink safety, zero credentials, and multi-layer obfuscation leak scanne
     'web/playground-core.js',
     'web/playground.js',
     'web/guide.js',
+    'web/ref.js',
+    'web/error-doctor.js',
   ];
   for (const rel of newJsFiles) {
     const code = fs.readFileSync(path.join(root, rel), 'utf8');

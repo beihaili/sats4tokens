@@ -232,9 +232,9 @@ export function mountArcade({ onSelectModel } = {}) {
   let chuteOpen = 0;
   let hoveredBooth = -1;
 
-  // Presence state (100% real from /api/presence; YOU starts locally at active station until first heartbeat)
+  const MIN_VISIBLE_PRESENCE = 3;
   const myId = createSessionId();
-  let presenceCount = 1;
+  let presenceCount = 0;
   let myStation = 0;
   let peerStates = new Map(); // key -> { key, avatar, station, x, targetX, phase, label }
   let selfActor = { x: 0.25, targetX: 0.25, phase: 0, bounce: 0 };
@@ -575,15 +575,20 @@ export function mountArcade({ onSelectModel } = {}) {
   // Real-Time Anonymized Presence Heartbeat (/api/presence)
   // -------------------------------------------------------------------------
   function renderPresenceBadge() {
-    const count = Math.max(1, presenceCount);
+    const show = presenceCount >= MIN_VISIBLE_PRESENCE;
+    const count = show ? presenceCount : 0;
     const word = count === 1 ? 'builder browsing' : 'builders browsing';
+    const pill = $('#s4t-presence-pill');
+    const heroWrap = $('#hero-presence-wrap');
+    if (pill) pill.hidden = !show;
+    if (heroWrap) heroWrap.hidden = !show;
     const elCount = $('#s4t-presence-count');
     const elWord = $('#s4t-presence-word');
     const heroN = $('#hero-presence-n');
     const heroW = $('#hero-presence-w');
-    if (elCount) elCount.textContent = String(count);
+    if (elCount) elCount.textContent = show ? String(count) : '';
     if (elWord) elWord.textContent = word;
-    if (heroN) heroN.textContent = String(count);
+    if (heroN) heroN.textContent = show ? String(count) : '';
     if (heroW) heroW.textContent = word;
   }
 
@@ -797,13 +802,11 @@ export function mountArcade({ onSelectModel } = {}) {
     const hint = $('#s4t-controls-hint');
     const receipt = $('#s4t-receipt');
     const playBtn = $('#s4t-play-btn');
-    const heroPlay = $('#hero-play-btn');
     const zapBtn = $('#s4t-zap-btn');
     if (hud) hud.hidden = false;
     if (hint) hint.hidden = false;
     if (receipt) receipt.hidden = true;
     if (playBtn) playBtn.textContent = '■ Exit Arcade';
-    if (heroPlay) heroPlay.textContent = '■ Playing Arcade…';
     if (zapBtn) zapBtn.disabled = true;
 
     updateHud();
@@ -818,12 +821,10 @@ export function mountArcade({ onSelectModel } = {}) {
     const hud = $('#s4t-hud');
     const hint = $('#s4t-controls-hint');
     const playBtn = $('#s4t-play-btn');
-    const heroPlay = $('#hero-play-btn');
     const zapBtn = $('#s4t-zap-btn');
     if (hud) hud.hidden = true;
     if (hint) hint.hidden = true;
     if (playBtn) playBtn.textContent = '▶ Play 20s Arcade';
-    if (heroPlay) heroPlay.textContent = '⚡ Play Sats-to-Tokens (20s)';
     if (zapBtn) zapBtn.disabled = false;
 
     if (showReceipt) {
@@ -1759,7 +1760,13 @@ export function mountArcade({ onSelectModel } = {}) {
   // Buttons & Vendor Plaques
   $('#s4t-zap-btn')?.addEventListener('click', () => triggerZap(activeVendor));
   $('#s4t-play-btn')?.addEventListener('click', () => (game.playing ? stopArcade({ showReceipt: false }) : startArcade()));
-  $('#hero-play-btn')?.addEventListener('click', () => (game.playing ? stopArcade({ showReceipt: false }) : startArcade()));
+  const drawer = $('#arcade-drawer');
+  drawer?.addEventListener('toggle', () => {
+    if (drawer.open) {
+      resize();
+      drawFrame(0);
+    }
+  });
   $('#s4t-exit-btn')?.addEventListener('click', () => stopArcade({ showReceipt: false }));
   $('#s4t-replay-btn')?.addEventListener('click', () => startArcade());
   $('#s4t-receipt-close-btn')?.addEventListener('click', () => {
@@ -1826,6 +1833,10 @@ export function mountArcade({ onSelectModel } = {}) {
     },
     highlightCompareRow(row, source = 'hover') {
       if (!row) return;
+      if (source === 'click' && drawer && !drawer.open) {
+        drawer.open = true;
+        resize();
+      }
       const idx = vendorIndexFor(row.model, row.name);
       selectVendor(idx, { source, compareRow: row, zap: source === 'click' });
     },

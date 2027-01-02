@@ -7,15 +7,15 @@
   <title>App &amp; Model Setup Guide — Sats4Tokens</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Connect Claude Desktop, Claude Code, Codex CLI, DeepSeek, Qwen, Gemini, Grok, MiniMax, CC Switch, OpenCode, OpenClaw, Cursor, Cline, Chatbox, and SDKs to Sats4Tokens.">
+  <meta name="description" content="Connect Claude Desktop, Claude Code, Codex CLI, DeepSeek, Qwen, Gemini, Grok, CC Switch, OpenCode, OpenClaw, Cursor, Cline, Chatbox, and SDKs to Sats4Tokens.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sats4Tokens">
   <meta property="og:title" content="App &amp; Model Setup Guide — Sats4Tokens">
-  <meta property="og:description" content="Step-by-step setup for Claude Desktop, Claude Code, Codex CLI, DeepSeek, Qwen, Gemini, Grok, MiniMax, CC Switch, OpenCode, OpenClaw, Cursor, Cline, and SDKs.">
+  <meta property="og:description" content="Step-by-step setup for Claude Desktop, Claude Code, Codex CLI, DeepSeek, Qwen, Gemini, Grok, CC Switch, OpenCode, OpenClaw, Cursor, Cline, and SDKs.">
   <meta property="og:url" content="https://sats4tokens.com/guide">
   <link rel="canonical" href="https://sats4tokens.com/guide">
   <meta property="og:image" content="https://sats4tokens.com/og-card.png">
-  <link rel="stylesheet" href="/style.css?v=20261226">
+  <link rel="stylesheet" href="/style.css?v=20270101">
 </head>
 <body class="guide-page">
   <main id="guide-root" class="checkout wide">
@@ -39,11 +39,12 @@
         <p class="eyebrow">No Account · No KYC · Prepaid API Keys</p>
       </div>
       <h1>Connect your apps to Sats4Tokens</h1>
-      <p class="tag">One prepaid API key works across <strong>all apps &amp; SDKs</strong> for Claude 5.5 (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, and MiniMax M3 — plus Codex CLI &amp; Desktop for GPT (<code>gpt-6.3-astra</code>, <code>gpt-6-astra</code>, <code>gpt-6.1-sol</code>, <code>gpt-6.2-sol</code>). Pick your app below and copy a working config.</p>
+      <p class="tag">One prepaid API key works across <strong>all apps &amp; SDKs</strong> for Claude 5.5 (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, and Grok 4.7 — plus Codex CLI &amp; Desktop for GPT (<code>gpt-6.3-astra</code>, <code>gpt-6-astra</code>, <code>gpt-6.1-sol</code>, <code>gpt-6.2-sol</code>). Pick your app below and copy a working config.</p>
       <div class="guide-hero-actions">
         <a class="button primary" href="/buy">Get a key (from $1 / €1) →</a>
-        <a class="button" href="/calculator">51-Model Calculator</a>
+        <a class="button" href="/calculator">Model Cost Calculator</a>
         <a class="button" href="/playground">Offline API Playground</a>
+        <a class="button" href="#verify-cache">Verify cache</a>
         <a class="button" href="#troubleshooting">Troubleshooting</a>
       </div>
     </section>
@@ -62,7 +63,7 @@
         <a class="guide-chip" href="#app-tabs" data-jump-app="code">4. OpenAI SDK</a>
         <a class="guide-chip" href="#app-tabs" data-jump-app="code">5. Anthropic SDK</a>
         <a class="guide-chip" href="#app-tabs" data-jump-app="openclaw">6. OpenClaw / Cline</a>
-        <a class="guide-chip" href="#app-tabs" data-jump-app="code">7. raw cURL / x402</a>
+        <a class="guide-chip" href="#app-tabs" data-jump-app="code">7. raw cURL (x402 planned)</a>
       </div>
     </section>
 
@@ -82,8 +83,8 @@
           <p class="hint">Current GPT routes (<code>gpt-6.3-astra</code>, <code>gpt-6-astra</code>, <code>gpt-6.1-sol</code>, <code>gpt-6.2-sol</code>) accept <strong>Codex CLI</strong> and <strong>Codex Desktop</strong> (<code>wire_api = "responses"</code>) only. Calling GPT from third-party apps or raw SDKs/curl is not yet supported — general-API GPT routes are planned next.</p>
         </div>
         <div class="guide-step-box">
-          <h4>DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen, Grok, MiniMax → All apps &amp; SDKs</h4>
-          <p class="hint"><strong>No client restriction.</strong> Use <code>deepseek-v4.1-flash-1214</code>, <code>deepseek-flash</code>, <code>deepseek-v4-pro</code>, <code>gemini-4-carbon</code>, <code>gemini-4-neon</code>, <code>glm-5.4</code>, <code>qwen3.8-max</code>, <code>grok-4.7</code>, and <code>minimax-m3</code> freely in Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl.</p>
+          <h4>DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen, Grok → All apps &amp; SDKs</h4>
+          <p class="hint"><strong>No client restriction.</strong> Use <code>deepseek-v4.1-flash-1214</code>, <code>deepseek-flash</code>, <code>deepseek-v4-pro</code>, <code>gemini-4-carbon</code>, <code>gemini-4-neon</code>, <code>glm-5.4</code>, <code>qwen3.8-max</code>, and <code>grok-4.7</code> freely in Cursor, Cline, Roo Code, Chatbox, Cherry Studio, Open WebUI, OpenCode, OpenClaw, Python/Node SDKs, and curl.</p>
         </div>
       </div>
     </section>
@@ -112,7 +113,7 @@
             <b>OpenAI-Compatible &amp; Codex URL</b>
             <span class="guide-tag">WITH <code>/v1</code></span>
           </div>
-          <p class="hint">Codex CLI / Desktop, CC Switch (<code>Codex</code> tab), and Claude 5.5 / DeepSeek / Gemini / GLM / Qwen / Grok / MiniMax in Cursor, Cline, OpenCode, OpenClaw, Chatbox, Open WebUI, OpenAI SDK, and Images API.</p>
+          <p class="hint">Codex CLI / Desktop, CC Switch (<code>Codex</code> tab), and Claude 5.5 / DeepSeek / Gemini / GLM / Qwen / Grok in Cursor, Cline, OpenCode, OpenClaw, Chatbox, Open WebUI, OpenAI SDK, and Images API.</p>
           <div class="guide-copy-line">
             <code id="val-api-base">https://sats4tokens.com/v1</code>
             <button type="button" class="guide-copy-btn" data-copy-target="val-api-base">Copy</button>
@@ -155,6 +156,41 @@
         </label>
       </div>
       <p id="custom-key-status" class="hint" style="margin:8px 0 0">Showing placeholder <code>sk-your-key</code> — paste your key above to prefill every snippet.</p>
+    </section>
+
+    <details id="existing-key-drawer" class="card key-drawer">
+      <summary>Have an existing key? Check balance &amp; top up</summary>
+      <div class="key-drawer-body">
+        <p class="hint">Lost your bookmarked <code>/pay/…</code> receipt link? Paste your <code>sk-…</code> key to check live remaining balance and top up the same key. Never stored in <code>localStorage</code> or the URL.</p>
+        <form class="key-drawer-form" autocomplete="off">
+          <div class="row">
+            <input type="password" class="key-drawer-input" placeholder="sk-…" autocomplete="off" spellcheck="false" aria-label="Existing Sats4Tokens API key" required>
+            <button type="submit" class="primary key-drawer-check" style="width:auto;margin:0;white-space:nowrap">Check balance</button>
+          </div>
+        </form>
+        <p class="key-drawer-status hint" role="status" aria-live="polite" hidden></p>
+        <div class="key-drawer-result" hidden>
+          <div class="key-drawer-metrics"></div>
+          <div class="key-drawer-topup">
+            <label class="auto-row hint">Top up currency <select class="key-drawer-currency" aria-label="Top up currency"><option value="usd">USD $</option><option value="eur">EUR €</option></select></label>
+            <div class="amounts key-drawer-amounts"></div>
+            <p class="hint key-drawer-topup-msg" hidden></p>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <section id="verify-cache" class="card verify-strip" aria-labelledby="verify-cache-title">
+      <h2 id="verify-cache-title">Verify real prompt-cache passthrough yourself</h2>
+      <p class="hint">Zero-dependency open-source CLI — confirms prompt-cache read and write passthrough on your key before you load larger credit.</p>
+      <div class="guide-copy-line">
+        <code id="verify-cache-cmd">npx prompt-cache-audit@0.3.0 --probe --strict</code>
+        <button type="button" class="guide-copy-btn" data-copy-target="verify-cache-cmd">Copy</button>
+      </div>
+      <div class="verify-strip-links">
+        <a href="https://www.npmjs.com/package/prompt-cache-audit" target="_blank" rel="noopener">npm: prompt-cache-audit</a>
+        <a href="https://github.com/prompt-cache-audit/prompt-cache-audit" target="_blank" rel="noopener">GitHub source</a>
+      </div>
     </section>
 
     <!-- App selector tabs -->
@@ -300,13 +336,13 @@
         </div>
       </article>
 
-      <!-- 4. DeepSeek & Other Models (Claude 5.5, DeepSeek, Qwen, Gemini, Grok, MiniMax) -->
+      <!-- 4. DeepSeek & Other Models (Claude 5.5, DeepSeek, Qwen, Gemini, Grok) -->
       <article class="app-panel" data-panel="deepseek-models" role="tabpanel" hidden>
         <div class="guide-panel-head">
-          <h3>Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7 &amp; MiniMax M3</h3>
+          <h3>Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8 &amp; Grok 4.7</h3>
           <span class="guide-pill">OpenAI URL (WITH /v1) · Works in Every App &amp; SDK</span>
         </div>
-        <p class="hint"><strong>No client restriction — works everywhere today.</strong> You do not need separate Anthropic, DeepSeek, Alibaba, Google, xAI, or MiniMax accounts. Point any OpenAI-compatible app or SDK at <code data-dyn-base>https://sats4tokens.com/v1</code> and pick a model ID below (or use <code data-dyn-root>https://sats4tokens.com</code> without <code>/v1</code> for Anthropic-native Claude clients).</p>
+        <p class="hint"><strong>No client restriction — works everywhere today.</strong> You do not need separate Anthropic, DeepSeek, Alibaba, Google, or xAI accounts. Point any OpenAI-compatible app or SDK at <code data-dyn-base>https://sats4tokens.com/v1</code> and pick a model ID below (or use <code data-dyn-root>https://sats4tokens.com</code> without <code>/v1</code> for Anthropic-native Claude clients).</p>
 
         <div id="other-model-chips" class="guide-chips" role="group" aria-label="Quick-pick all-client model">
           <button type="button" class="guide-chip" data-other-model="claude-sonnet-5-5" aria-pressed="false">Claude Sonnet 5.5 (claude-sonnet-5-5)</button>
@@ -319,7 +355,6 @@
           <button type="button" class="guide-chip" data-other-model="glm-5.4" aria-pressed="false">GLM 5.4 (glm-5.4)</button>
           <button type="button" class="guide-chip" data-other-model="qwen3.8-max" aria-pressed="false">Qwen 3.8 Max (qwen3.8-max)</button>
           <button type="button" class="guide-chip" data-other-model="grok-4.7" aria-pressed="false">Grok 4.7 (grok-4.7)</button>
-          <button type="button" class="guide-chip" data-other-model="minimax-m3" aria-pressed="false">MiniMax M3 (minimax-m3)</button>
         </div>
 
         <div class="guide-two-col">
@@ -359,7 +394,7 @@
         </div>
 
         <div class="warn" style="margin-top:12px">
-          <strong>Tips for DeepSeek, Qwen, Gemini, Grok &amp; MiniMax:</strong>
+          <strong>Tips for DeepSeek, Qwen, Gemini &amp; Grok:</strong>
           <ul style="margin:6px 0 0;padding-left:1.2em">
             <li>Always use <code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>). These models work in every OpenAI-compatible client, agent framework, and custom script today.</li>
             <li>For reasoning models (such as <code>deepseek-v4-pro</code> or <code>grok-4.7</code>), set client HTTP timeouts to <code>≥ 120s</code> so long chains of thought don't time out.</li>
@@ -408,7 +443,7 @@
           <h3>OpenCode</h3>
           <span class="guide-pill">Claude 5.5 / DeepSeek / Gemini / Grok</span>
         </div>
-        <p class="hint"><strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, and MiniMax M3 all work out-of-the-box in OpenCode via <code>@ai-sdk/openai-compatible</code>. <em>(Only GPT routes currently require official Codex clients — general-API GPT routes planned next.)</em></p>
+        <p class="hint"><strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, and Grok 4.7 all work out-of-the-box in OpenCode via <code>@ai-sdk/openai-compatible</code>. <em>(Only GPT routes currently require official Codex clients — general-API GPT routes planned next.)</em></p>
 
         <label class="guide-code-label" for="opencode-env">1. Export your API key in your shell profile (<code>~/.zshrc</code> or <code>~/.bashrc</code>)</label>
         <textarea id="opencode-env" rows="3" readonly spellcheck="false" aria-label="OpenCode environment variable"></textarea>
@@ -429,7 +464,7 @@
           <h3>OpenClaw</h3>
           <span class="guide-pill">Claude 5.5 / DeepSeek / Gemini / Grok</span>
         </div>
-        <p class="hint"><strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, and MiniMax M3 all work out-of-the-box in OpenClaw under <code>openai-completions</code>. <em>(Only GPT routes currently require official Codex clients — general-API GPT routes planned next.)</em></p>
+        <p class="hint"><strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, and Grok 4.7 all work out-of-the-box in OpenClaw under <code>openai-completions</code>. <em>(Only GPT routes currently require official Codex clients — general-API GPT routes planned next.)</em></p>
 
         <label class="guide-code-label" for="openclaw-env">1. Add to <code>~/.openclaw/.env</code></label>
         <textarea id="openclaw-env" rows="3" readonly spellcheck="false" aria-label="OpenClaw .env line"></textarea>
@@ -451,7 +486,7 @@
           <h3>Cursor, Cline, Roo Code, Chatbox, Cherry Studio &amp; Open WebUI</h3>
           <span class="guide-pill">Claude 5.5 + All-Client Models Ready</span>
         </div>
-        <p class="hint"><strong>Claude 5.5 works out-of-the-box here too!</strong> Use <strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), <strong>DeepSeek V4.1</strong> (<code>deepseek-v4.1-flash-1214</code>, <code>deepseek-flash</code>, <code>deepseek-v4-pro</code>), <strong>Gemini 4</strong> (<code>gemini-4-carbon</code>, <code>gemini-4-neon</code>), <strong>GLM 5.4</strong> (<code>glm-5.4</code>), <strong>Qwen 3.8</strong> (<code>qwen3.8-max</code>), <strong>Grok 4.7</strong> (<code>grok-4.7</code>), or <strong>MiniMax M3</strong> (<code>minimax-m3</code>). <em>(Only GPT routes currently require official Codex clients — general-API GPT routes planned next.)</em></p>
+        <p class="hint"><strong>Claude 5.5 works out-of-the-box here too!</strong> Use <strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), <strong>DeepSeek V4.1</strong> (<code>deepseek-v4.1-flash-1214</code>, <code>deepseek-flash</code>, <code>deepseek-v4-pro</code>), <strong>Gemini 4</strong> (<code>gemini-4-carbon</code>, <code>gemini-4-neon</code>), <strong>GLM 5.4</strong> (<code>glm-5.4</code>), <strong>Qwen 3.8</strong> (<code>qwen3.8-max</code>), or <strong>Grok 4.7</strong> (<code>grok-4.7</code>). <em>(Only GPT routes currently require official Codex clients — general-API GPT routes planned next.)</em></p>
 
         <label class="guide-code-label" for="oai-fields">Universal OpenAI-compatible settings</label>
         <textarea id="oai-fields" rows="4" readonly spellcheck="false" aria-label="OpenAI-compatible app settings"></textarea>
@@ -476,7 +511,7 @@
           </div>
           <div class="guide-step-box">
             <h4>Chatbox / Cherry Studio / Open WebUI</h4>
-            <p class="hint">Add a custom <strong>OpenAI-compatible</strong> provider with Base URL <code data-dyn-base>https://sats4tokens.com/v1</code> (or an <strong>Anthropic</strong> provider with <code data-dyn-root>https://sats4tokens.com</code>, no <code>/v1</code>, for Claude), then pick Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, or MiniMax M3.</p>
+            <p class="hint">Add a custom <strong>OpenAI-compatible</strong> provider with Base URL <code data-dyn-base>https://sats4tokens.com/v1</code> (or an <strong>Anthropic</strong> provider with <code data-dyn-root>https://sats4tokens.com</code>, no <code>/v1</code>, for Claude), then pick Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, or Grok 4.7.</p>
           </div>
         </div>
       </article>
@@ -487,7 +522,7 @@
           <h3>curl, Python, Node.js &amp; Image Generation</h3>
           <span class="guide-pill">Anthropic /v1/messages + OpenAI /v1</span>
         </div>
-        <p class="hint"><strong>SDK / curl ready:</strong> Call <strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>) via Anthropic <code>/v1/messages</code> (root URL without <code>/v1</code>) or OpenAI <code>/v1/chat/completions</code>, alongside DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3, and <code>gpt-image-2</code> Images API. <em>(Only GPT text channels currently require official Codex clients.)</em></p>
+        <p class="hint"><strong>SDK / curl ready:</strong> Call <strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>) via Anthropic <code>/v1/messages</code> (root URL without <code>/v1</code>) or OpenAI <code>/v1/chat/completions</code>, alongside DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, and <code>gpt-image-2</code> Images API. <em>(Only GPT text channels currently require official Codex clients.)</em></p>
 
         <div class="guide-step-box" style="margin-bottom:12px">
           <h4>Smoke test: Anthropic Messages API (Claude 5.5 — root URL without <code>/v1</code>)</h4>
@@ -549,11 +584,11 @@
         </div>
 
         <div class="guide-step-box" style="margin-top:12px">
-          <h4>Raw cURL: Autonomous Key Provisioning &amp; x402 / Lightning / Cashu Flow</h4>
-          <p class="hint">Provision a $1 key over plain HTTP with zero browser, or simulate x402 / Cashu headers in the <a href="/playground">Offline Playground</a>.</p>
-          <textarea id="curl-x402" rows="12" readonly spellcheck="false" aria-label="Raw cURL and x402 flow snippet"></textarea>
+          <h4>Raw cURL: Autonomous Key Provisioning (Lightning / Cashu / USDC)</h4>
+          <p class="hint">Provision a $1 prepaid Bearer API key over plain HTTP via <code>POST /api/buy</code> with zero browser. Note: pay-per-request <code>x402</code> HTTP 402 settlement is planned and not yet live — use a standard prepaid Bearer API key today.</p>
+          <textarea id="curl-x402" rows="12" readonly spellcheck="false" aria-label="Raw cURL key provisioning flow snippet"></textarea>
           <div class="guide-code-actions">
-            <button type="button" class="secondary" data-copy-target="curl-x402">Copy cURL / x402 flow</button>
+            <button type="button" class="secondary" data-copy-target="curl-x402">Copy cURL provisioning flow</button>
           </div>
         </div>
 
@@ -582,7 +617,7 @@
             <tr><td>Claude daily / balanced</td><td><code id="tbl-cc-sonnet">claude-sonnet-5-5</code></td><td><strong>All apps &amp; SDKs</strong> (Claude Code, Claude Desktop, Cursor, Cline, Chatbox, SDKs, curl)</td><td><code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>) or <code data-dyn-base>https://sats4tokens.com/v1</code></td></tr>
             <tr><td>Claude background / Haiku slot</td><td><code id="tbl-cc-haiku">claude-haiku-5-5</code></td><td><strong>All apps &amp; SDKs</strong> (Claude Code, Claude Desktop, Cursor, Cline, SDKs, curl)</td><td><code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>) or <code data-dyn-base>https://sats4tokens.com/v1</code></td></tr>
             <tr><td>Codex / GPT flagship</td><td><code id="tbl-codex-main">gpt-6-astra</code></td><td>Codex CLI / Codex Desktop only (<code>wire_api = "responses"</code>)</td><td><code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>)</td></tr>
-            <tr><td>DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3</td><td><code id="tbl-chat-fast">deepseek-flash</code></td><td><strong>All apps &amp; SDKs</strong> (Cursor, Cline, Chatbox, OpenCode, OpenClaw, Python/Node/curl)</td><td><code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>)</td></tr>
+            <tr><td>DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7</td><td><code id="tbl-chat-fast">deepseek-flash</code></td><td><strong>All apps &amp; SDKs</strong> (Cursor, Cline, Chatbox, OpenCode, OpenClaw, Python/Node/curl)</td><td><code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>)</td></tr>
             <tr><td>Image generation</td><td><code id="tbl-image-main">gpt-image-2</code></td><td>OpenAI Images API (<code>/v1/images/generations</code>)</td><td><code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>)</td></tr>
           </tbody>
         </table>
@@ -592,9 +627,10 @@
     <!-- Troubleshooting Playbook -->
     <section id="troubleshooting" class="card guide-faq" aria-labelledby="faq-title">
       <h2 id="faq-title">Troubleshooting common errors</h2>
+      <div id="error-doctor-root"></div>
       <details>
         <summary>403 / Client rejected when calling GPT from Cursor, Cline, Chatbox, Python SDK, or curl</summary>
-        <p>Current GPT routes (<code>gpt-6.3-astra</code>, <code>gpt-6-astra</code>, <code>gpt-6.1-sol</code>, <code>gpt-6.2-sol</code>) accept <strong>Codex CLI / Codex Desktop</strong> (<code>wire_api = "responses"</code>) only — general-API GPT routes are planned next. In Cursor, Cline, Chatbox, OpenCode, OpenClaw, and custom SDKs, use <strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), <strong>DeepSeek V4.1</strong>, <strong>Gemini 4</strong>, <strong>GLM 5.4</strong>, <strong>Qwen 3.8</strong>, <strong>Grok 4.7</strong>, or <strong>MiniMax M3</strong>.</p>
+        <p>Current GPT routes (<code>gpt-6.3-astra</code>, <code>gpt-6-astra</code>, <code>gpt-6.1-sol</code>, <code>gpt-6.2-sol</code>) accept <strong>Codex CLI / Codex Desktop</strong> (<code>wire_api = "responses"</code>) only — general-API GPT routes are planned next. In Cursor, Cline, Chatbox, OpenCode, OpenClaw, and custom SDKs, use <strong>Claude 5.5</strong> (<code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code>, <code>claude-fable-5-2</code>), <strong>DeepSeek V4.1</strong>, <strong>Gemini 4</strong>, <strong>GLM 5.4</strong>, <strong>Qwen 3.8</strong>, or <strong>Grok 4.7</strong>.</p>
       </details>
       <details>
         <summary>401 Invalid API Key / Unauthorized</summary>
@@ -631,13 +667,14 @@
       <h2 id="checklist-title">60-second setup checklist</h2>
       <ul id="guide-checklist" class="guide-checklist">
         <li><label><input type="checkbox" data-check-id="key"><span>Bought a key on <a href="/buy">/buy</a> (or claimed a <a href="/claim">/claim</a> trial) and bookmarked the private <code>/pay/…</code> receipt URL.</span></label></li>
-        <li><label><input type="checkbox" data-check-id="compat"><span>Matched model to client: Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7, MiniMax M3 → any app or SDK; GPT → Codex CLI / Desktop.</span></label></li>
+        <li><label><input type="checkbox" data-check-id="compat"><span>Matched model to client: Claude 5.5, DeepSeek V4.1, Gemini 4, GLM 5.4, Qwen 3.8, Grok 4.7 → any app or SDK; GPT → Codex CLI / Desktop.</span></label></li>
         <li><label><input type="checkbox" data-check-id="url"><span>Matched the Base URL to the protocol: <code data-dyn-root>https://sats4tokens.com</code> (no <code>/v1</code>) for Anthropic/Claude, <code data-dyn-base>https://sats4tokens.com/v1</code> (with <code>/v1</code>) for Codex &amp; OpenAI-compatible apps.</span></label></li>
         <li><label><input type="checkbox" data-check-id="restart"><span>Restarted the app cleanly (<code>⌘Q</code> / tray Quit for Claude Desktop &amp; Codex Desktop, or opened a fresh terminal for CLI) and verified with <code>Reply OK only</code>.</span></label></li>
       </ul>
       <p class="hint" style="margin:12px 0 0">Need a Markdown reference for your repo or team? See <a href="https://github.com/sats4tokens/sats4tokens/blob/main/docs/apps.md">docs/apps.md</a>. Still stuck? open a <a href="https://github.com/sats4tokens/sats4tokens/issues" target="_blank" rel="noopener">GitHub issue</a> (never share your private <code>/pay/…</code> link or API key).</p>
     </section>
   </main>
-  <script type="module" src="/guide.js?v=20261226"></script>
+  <script src="/ref.js?v=20270101" defer></script>
+  <script type="module" src="/guide.js?v=20270101"></script>
 </body>
 </html>

@@ -15,7 +15,7 @@
   <meta property="og:url" content="https://sats4tokens.com/claude-code-bitcoin">
   <link rel="canonical" href="https://sats4tokens.com/claude-code-bitcoin">
   <meta property="og:image" content="https://sats4tokens.com/og-card.png">
-  <link rel="stylesheet" href="/style.css?v=20261226">
+  <link rel="stylesheet" href="/style.css?v=20270101">
   <style>
     .landing .demo { margin: 30px auto 0; max-width: 720px; }
     .landing .demo img { width: 100%; height: auto; display: block; border-radius: 18px; border: 1px solid var(--line); background: #111; }
@@ -68,7 +68,7 @@
     </section>
 
     <figure class="demo">
-      <img src="/demo-poster.jpg?v=20261226" width="1200" height="760"
+      <img src="/demo-poster.jpg?v=20270101" width="1200" height="760"
         alt="Checkout preview for $10 USDC/USDT and Claude Code terminal setup pointing to https://sats4tokens.com" loading="eager">
       <figcaption>Example checkout &amp; terminal setup — placeholder key only, zero signup.</figcaption>
     </figure>
@@ -136,17 +136,12 @@ claude</textarea>
       <a href="https://github.com/sats4tokens/sats4tokens">open source</a> — payments settle exactly once, and no account or
       email is stored.</p>
   </main>
+  <script src="/ref.js?v=20270101" defer></script>
   <script type="module">
-    import { mountShop } from '/shop.js?v=20261226';
-    import { setupFor, pickDefaultModel, pickSmallClaude, copyWithFeedback } from '/setup.js?v=20261226';
+    import { mountShop } from '/shop.js?v=20270101';
+    import { setupFor, pickDefaultModel, pickSmallClaude, copyWithFeedback } from '/setup.js?v=20270101';
     const $ = (s) => document.querySelector(s);
-    const ref = new URLSearchParams(location.search).get('ref') || 'landing-cc';
-    let first = true;
-    try {
-      first = !localStorage.getItem('s4t-seen');
-      localStorage.setItem('s4t-seen', '1');
-    } catch {}
-    fetch('/api/hit', { method: 'POST', body: JSON.stringify({ ref, first }), keepalive: true }).catch(() => {});
+    const ref = typeof window.s4tRef === 'function' ? window.s4tRef() : 'landing-cc';
     mountShop({ select: $('#buy-currency'), buttons: $('#amounts'), message: $('#err'), ref });
 
     fetch('/api/models').then((r) => (r.ok ? r.json() : null)).then((d) => {
@@ -167,7 +162,10 @@ claude</textarea>
       if (c?.minOff) $('#cc-off').textContent = `${c.minOff}%+`;
     }).catch(() => {});
 
-    $('#cc-copy').addEventListener('click', (e) => copyWithFeedback($('#cc-cmd'), e.currentTarget));
+    $('#cc-copy').addEventListener('click', (e) => {
+      void copyWithFeedback($('#cc-cmd'), e.currentTarget);
+      if (typeof window.s4tTrackSetupCopy === 'function') window.s4tTrackSetupCopy();
+    });
   </script>
 </body>
 </html>

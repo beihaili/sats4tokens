@@ -1,6 +1,6 @@
 # 7-Client Production Integration Guide (English)
 
-One prepaid `sk-…` API key from [sats4tokens.com](https://sats4tokens.com/buy) works across **51 models** with no account, no email, and no KYC. Choose your client below — pay strict attention to whether your tool expects the **Anthropic root URL** (`https://sats4tokens.com`, **no `/v1`**) or the **OpenAI-compatible base URL** (`https://sats4tokens.com/v1`, **with `/v1`**).
+One prepaid `sk-…` API key from [sats4tokens.com](https://sats4tokens.com/buy) works across **all supported models** with no account, no email, and no KYC. Choose your client below — pay strict attention to whether your tool expects the **Anthropic root URL** (`https://sats4tokens.com`, **no `/v1`**) or the **OpenAI-compatible base URL** (`https://sats4tokens.com/v1`, **with `/v1`**).
 
 ---
 
@@ -14,7 +14,7 @@ One prepaid `sk-…` API key from [sats4tokens.com](https://sats4tokens.com/buy)
 | 4 | **OpenAI SDK** | OpenAI Chat Completions | `https://sats4tokens.com/v1` *(with `/v1`)* | `deepseek-flash` |
 | 5 | **Anthropic SDK** | Anthropic Messages | `https://sats4tokens.com` *(no `/v1`)* | `claude-sonnet-5-5` |
 | 6 | **OpenClaw / Cline** | OpenAI `/v1` or Anthropic root | `https://sats4tokens.com/v1` or root | `claude-sonnet-5-5` |
-| 7 | **raw cURL / x402** | HTTP + BOLT11 / Cashu / x402 | `https://sats4tokens.com` + `/v1` | Any of 51 models |
+| 7 | **raw cURL** *(x402 planned)* | HTTP + BOLT11 / Cashu / USDC | `https://sats4tokens.com` + `/v1` | Any supported model |
 
 ---
 
@@ -198,7 +198,7 @@ Set `SATS4TOKENS_API_KEY=sk-your-key` in `~/.openclaw/.env`, then merge into `~/
 
 ---
 
-## 7. raw cURL / x402
+## 7. raw cURL (x402 planned)
 
 ### Step A: Provision a prepaid key via plain HTTP (Lightning / Cashu / USDC)
 
@@ -237,9 +237,6 @@ curl https://sats4tokens.com/v1/messages \
   -d '{"model":"claude-sonnet-5-5","max_tokens":64,"messages":[{"role":"user","content":"Reply OK only"}]}'
 ```
 
-### Step C: x402 & NUT-24 Payment Header Pattern
+### Step C: x402 Status (Planned — Not Yet Live)
 
-For agentic pay-per-request workflows and protocol simulations (explore live wire exchanges in the offline `/playground`), standard HTTP payment headers follow:
-
-1. **x402 (USDC on Base):** Server challenges with `HTTP/1.1 402 Payment Required` and `PAYMENT-REQUIRED` JSON (`scheme: "exact"`, `network: "eip155:8453"`, `maxAmountRequired`); client retries with `PAYMENT-SIGNATURE` payload and receives `PAYMENT-RESPONSE` receipt.
-2. **NUT-24 Cashu header:** Client attaches `X-Cashu: cashuB…` directly on the request header; server swaps the token atomically and returns the completion.
+Pay-per-request **x402** (`HTTP/1.1 402 Payment Required` with `PAYMENT-REQUIRED` / `PAYMENT-SIGNATURE` headers) is **planned and not yet live** on production inference endpoints. Today, autonomous agents and scripts should provision a standard prepaid Bearer API key over plain HTTP via `POST /api/buy` (Step A above), paid with Lightning BOLT11, Cashu eCash, or USDC/USDT.

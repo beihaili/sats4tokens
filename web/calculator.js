@@ -7,8 +7,8 @@ import {
   encodeCalcQuery,
   fmtSats,
   fmtUsd,
-} from '/calc-core.js?v=20261226';
-import { copyWithFeedback } from '/setup.js?v=20261226';
+} from '/calc-core.js?v=20270101';
+import { copyWithFeedback } from '/setup.js?v=20270101';
 
 const $ = (s) => document.querySelector(s);
 
@@ -36,7 +36,7 @@ export async function mountCalculator() {
   const root = $('#calc-model');
   if (!root) return;
 
-  let catalog = await fetch('/catalog.json?v=20261226').then((r) => r.json());
+  let catalog = await fetch('/catalog.json?v=20270101').then((r) => r.json());
   let eurPerUnit = catalog.eurPerUnit || DEFAULT_EUR_PER_UNIT;
   let models = catalog.models || [];
   let sourceLabel = `${models.length}-Model Canonical Catalog`;
@@ -64,6 +64,7 @@ export async function mountCalculator() {
 
   $('#catalog-source-pill').textContent = sourceLabel;
   $('#model-count-badge').textContent = String(models.length);
+  for (const n of document.querySelectorAll('.nmodels')) n.textContent = String(models.length);
 
   const parsed = decodeCalcQuery(location.search, models, false);
   const state = {

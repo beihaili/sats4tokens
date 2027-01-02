@@ -25,7 +25,7 @@
   <link rel="alternate" type="text/markdown" href="/llms.txt">
   <link rel="alternate" type="application/json" href="/pricing.json">
   <link rel="alternate" type="text/csv" href="/pricing.csv">
-  <link rel="stylesheet" href="/chat.css?v=20261226">
+  <link rel="stylesheet" href="/chat.css?v=20270101">
 </head>
 <body>
   <div class="app">
@@ -86,6 +86,13 @@
         <a id="top-buy" class="btn accent small-btn" href="/buy" hidden>Get a key</a>
         <button id="sys-btn" class="icon" type="button" aria-label="Instructions for this chat" title="Instructions for this chat">⚙</button>
       </header>
+      <div class="agent-strip" role="region" aria-label="Coding agents quickstart">
+        <p class="agent-strip-text"><strong>Coding Agents (Claude Code &amp; Codex):</strong> ~63% below list price · No KYC, pay in USDC/USDT, Lightning, or Cashu · Verify cache</p>
+        <div class="agent-strip-actions">
+          <a class="agent-strip-btn primary" href="/buy">Buy API key from $1 →</a>
+          <a class="agent-strip-btn" href="/buy#verify-cache">Verify cache</a>
+        </div>
+      </div>
       <div id="sys-box" class="sys" hidden>
         <label for="sys">Instructions for this chat <span class="muted">(system prompt, optional)</span></label>
         <textarea id="sys" rows="3" placeholder="e.g. Answer briefly. Use British spelling."></textarea>
@@ -146,6 +153,7 @@
     <p id="topup-msg" class="muted small" hidden></p>
   </dialog>
 
-  <script type="module" src="/chat.js?v=20261226"></script>
+  <script src="/ref.js?v=20270101" defer></script>
+  <script type="module" src="/chat.js?v=20270101"></script>
 </body>
 </html>

@@ -1,12 +1,12 @@
 // Guided homepage: 1 pick models → 2 choose an amount → 3 choose where you use it → 4 pay. Every step has a sensible
 // default, so a buyer who agrees with them can pay at once; a pinned bar at the bottom always shows the current
 // order and its Pay button, so the button is never "somewhere up the page".
-import { loadModels, renderModels, money, bonusText, callsFor, compactNum, CLAUDE_CODE_ONLY } from '/models.js?v=20261226';
-import { buy } from '/shop.js?v=20261226';
+import { loadModels, renderModels, money, bonusText, callsFor, compactNum, CLAUDE_CODE_ONLY } from '/models.js?v=20270101';
+import { buy, mountKeyDrawer } from '/shop.js?v=20270101';
 import {
   USES, setupFor, savePlan, copyWithFeedback, pickDefaultModel, pickSmallClaude,
   preferredCurrency, rememberCurrency,
-} from '/setup.js?v=20261226';
+} from '/setup.js?v=20270101';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -61,7 +61,19 @@ export async function mountHome({ ref, onData } = {}) {
   };
   $('#pay-btn').onclick = pay;
   $('#bar-btn').onclick = pay;
-  $('#setup-copy').onclick = (e) => void copyWithFeedback($('#setup'), e.currentTarget);
+  $('#setup-copy').onclick = (e) => {
+    void copyWithFeedback($('#setup'), e.currentTarget);
+    if (typeof window.s4tTrackSetupCopy === 'function') window.s4tTrackSetupCopy();
+  };
+  const verifyCopyBtn = $('#verify-cache-copy');
+  if (verifyCopyBtn) {
+    verifyCopyBtn.onclick = (e) => {
+      const cmd = $('#verify-cache-cmd')?.textContent?.trim() || '';
+      void copyWithFeedback(cmd, e.currentTarget);
+      if (typeof window.s4tTrackSetupCopy === 'function') window.s4tTrackSetupCopy();
+    };
+  }
+  mountKeyDrawer($('#existing-key-drawer'));
   state.ref = ref;
   watchBar();
   renderUses();

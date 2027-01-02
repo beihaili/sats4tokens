@@ -1,6 +1,6 @@
 // Trial key for bitcoin holders: address → message to sign (from the gateway) → signature → a paid key order, whose
 // /pay/ page shows the key. The gateway checks the signature and the address's coins at its snapshot block.
-import { USES, savePlan, pickDefaultModel, copyWithFeedback } from '/setup.js?v=20261226';
+import { USES, savePlan, pickDefaultModel, copyWithFeedback } from '/setup.js?v=20270101';
 const $ = (s) => document.querySelector(s);
 
 let liveModels = [];
@@ -28,19 +28,7 @@ const post = async (path, body) => {
 const sayS1 = (text) => { $('#s1-error').textContent = text; $('#s1-error').hidden = !text; };
 const say = (text) => { $('#error').textContent = text; $('#error').hidden = !text; };
 
-// funnel: same ?ref= memory as the homepage, so trial keys are counted per channel
-let ref = new URLSearchParams(location.search).get('ref') || '';
-try {
-  ref ||= localStorage.getItem('s4t-ref') || '';
-  if (ref) localStorage.setItem('s4t-ref', ref);
-} catch { /* storage blocked: no ref */ }
-// one beacon per load, counted as 'proof-<ref>' next to the trial keys claimed from that channel
-let first = true;
-try {
-  first = !localStorage.getItem('s4t-seen-claim');
-  localStorage.setItem('s4t-seen-claim', '1');
-} catch { /* storage blocked: every load counts as a first visit */ }
-fetch('/api/hit', { method: 'POST', body: JSON.stringify({ ref, first, page: 'claim' }), keepalive: true }).catch(() => {});
+const ref = typeof window.s4tRef === 'function' ? window.s4tRef() : '';
 
 let issued; // {address, message, expiresAt}
 let challengeGen = 0;
@@ -192,7 +180,10 @@ $('#sig').addEventListener('input', () => {
   updateReady();
 });
 
-$('#copy-msg').onclick = (e) => void copyWithFeedback($('#msg'), e.currentTarget);
+$('#copy-msg').onclick = (e) => {
+  void copyWithFeedback($('#msg'), e.currentTarget);
+  if (typeof window.s4tTrackSetupCopy === 'function') window.s4tTrackSetupCopy();
+};
 
 $('#claim').onclick = () => void claim();
 async function claim({ challenge = issued, signature = $('#sig').value.trim(), allowDuringWallet = false } = {}) {

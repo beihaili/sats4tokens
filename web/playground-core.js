@@ -1,6 +1,6 @@
 // Pure offline API playground request builder, deterministic mock responder, SSE chunker,
 // cost estimator, 4-language snippet generator, and x402 / Lightning / Cashu walkthroughs.
-import { computeModelCost, fmtUsd, fmtSats, DEFAULT_BTC_USD, DEFAULT_USD_PER_EUR } from './calc-core.js?v=20261226';
+import { computeModelCost, fmtUsd, fmtSats, DEFAULT_BTC_USD, DEFAULT_USD_PER_EUR } from './calc-core.js?v=20270101';
 
 export const PLAYGROUND_PROTOCOLS = Object.freeze([
   { id: 'openai', label: 'OpenAI Chat Completions', method: 'POST', path: '/v1/chat/completions', authHeader: 'Authorization: Bearer sk-your-key' },

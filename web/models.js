@@ -1,4 +1,4 @@
-import { pickDefaultModel } from './setup.js?v=20261226';
+import { pickDefaultModel } from './setup.js?v=20270101';
 
 // Models & prices table (key shop): GET /api/models, grouped by vendor. Used by the buy page and the key page.
 // The buy page also gets a calculator: tick models, pick an amount, see how many tokens that key buys.

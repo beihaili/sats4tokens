@@ -1,8 +1,9 @@
 // Checkout page: polls /api/order/:id, shows the lightning invoice, takes a pasted cashu token, or shows the address and
 // exact amount for a USDT/USDC transfer on the network the buyer picks.
-import { loadModels, renderModels, money } from '/models.js?v=20261226';
-import { mountShop } from '/shop.js?v=20261226';
-import { USES, setupFor, loadPlan, copyWithFeedback, pickDefaultModel, pickSmallClaude } from '/setup.js?v=20261226';
+import { loadModels, renderModels, money } from '/models.js?v=20270101';
+import { mountShop } from '/shop.js?v=20270101';
+import { USES, setupFor, loadPlan, copyWithFeedback, pickDefaultModel, pickSmallClaude } from '/setup.js?v=20270101';
+import { mountErrorDoctor } from '/error-doctor.js?v=20270101';
 const id = location.pathname.split('/').pop();
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -250,9 +251,19 @@ $('#ln-to-stable').addEventListener('click', () => showTab('stable'));
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 $('#btc-copy-address').addEventListener('click', (e) => void copyWithFeedback($('#btc-address'), e.currentTarget));
 $('#btc-copy-amount').addEventListener('click', (e) => void copyWithFeedback($('#btc-amount'), e.currentTarget));
-$('#copykey').addEventListener('click', (e) => void copyWithFeedback(liveApiKey, e.currentTarget));
-$('#copyenv').addEventListener('click', (e) => void copyWithFeedback($('#env'), e.currentTarget));
-$('#copysetup').addEventListener('click', (e) => void copyWithFeedback($('#setup'), e.currentTarget));
+$('#copykey').addEventListener('click', (e) => {
+  void copyWithFeedback(liveApiKey, e.currentTarget);
+  if (typeof window.s4tTrackSetupCopy === 'function') window.s4tTrackSetupCopy();
+});
+$('#copyenv').addEventListener('click', (e) => {
+  void copyWithFeedback($('#env'), e.currentTarget);
+  if (typeof window.s4tTrackSetupCopy === 'function') window.s4tTrackSetupCopy();
+});
+$('#copysetup').addEventListener('click', (e) => {
+  void copyWithFeedback($('#setup'), e.currentTarget);
+  if (typeof window.s4tTrackSetupCopy === 'function') window.s4tTrackSetupCopy();
+});
+mountErrorDoctor($('#checkout-error-doctor-root'));
 
 /** The key's setup snippets, one tab per client; opens on the client picked on the homepage (if this browser bought it). */
 function showSetup(apiKey) {
@@ -395,8 +406,10 @@ async function loadUsage() {
 // Top-up buttons under the usage: a new order for this key (its page shows only the key's last 4 characters, so the
 // link can go to someone else to pay). Amounts come from /api/shop, which leaves out what the pool can't sell now.
 function showTopup(key) {
-  let ref = '';
-  try { ref = localStorage.getItem('s4t-ref') || ''; } catch {}
+  let ref = typeof window.s4tRef === 'function' ? window.s4tRef() : '';
+  if (!ref) {
+    try { ref = localStorage.getItem('s4t-ref') || ''; } catch {}
+  }
   mountShop({ select: $('#topup-currency'), buttons: $('#topup-amounts'), message: $('#topup-msg'), key, ref });
 }
 // Auto top-up (NWC): the form saves to /api/autotopup with the key as authorization; the order poll brings its state

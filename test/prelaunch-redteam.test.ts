@@ -446,7 +446,7 @@ test('prelaunch clean-domain hygiene: media, docs/apps.md, root / stablecoin cop
     const s = fs.readFileSync(path.join(webDir, f), 'utf8');
     for (const m of s.matchAll(/\?v=(\d{8})\b/g)) versions.add(m[1]);
   }
-  assert.deepEqual([...versions], ['20261226'], 'all web ?v= cache-bust query strings must stay unified');
+  assert.deepEqual([...versions], ['20270101'], 'all web ?v= cache-bust query strings must stay unified');
 
   const guideJs = fs.readFileSync(path.join(REPO_ROOT, 'web', 'guide.js'), 'utf8');
   assert.equal(/[\u4e00-\u9fff]/.test(guideJs), false, 'web/guide.js must contain zero dead Chinese strings');

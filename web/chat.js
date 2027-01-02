@@ -3,10 +3,10 @@
 // replies stream from the key's base URL (/v1/chat/completions, the same OpenAI-compatible endpoint the key works
 // with everywhere else) and the balance comes from POST /api/key. The key and the chats live in this browser's
 // localStorage, nothing on our server.
-import { blocks, splitThink } from '/md.js?v=20261226';
-import { money, CLAUDE_CODE_ONLY } from '/models.js?v=20261226';
-import { mountShop } from '/shop.js?v=20261226';
-import { CHAT_DEFAULT, copyWithFeedback } from '/setup.js?v=20261226';
+import { blocks, splitThink } from '/md.js?v=20270101';
+import { money, CLAUDE_CODE_ONLY } from '/models.js?v=20270101';
+import { mountShop } from '/shop.js?v=20270101';
+import { CHAT_DEFAULT, copyWithFeedback } from '/setup.js?v=20270101';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -838,7 +838,8 @@ $('#bal-refresh').onclick = async () => {
 let shopMounted = false;
 function openTopup() {
   if (!shopMounted) {
-    mountShop({ select: $('#topup-currency'), buttons: $('#topup-amounts'), message: $('#topup-msg'), key, ref: 'chat' });
+    const r = typeof window.s4tRef === 'function' ? window.s4tRef() : '';
+    mountShop({ select: $('#topup-currency'), buttons: $('#topup-amounts'), message: $('#topup-msg'), key, ref: r && r !== 'direct' ? r : 'chat' });
     shopMounted = true;
   }
   $('#topup').showModal();
@@ -870,19 +871,6 @@ window.addEventListener('storage', (e) => {
 });
 
 // ------------------------------------------------------------------ start
-// funnel: this is the front page now. Same ?ref= memory and one beacon per load as the buy page had, so the
-// channel that brought a visitor still gets the key they buy later (the buy page reads s4t-ref).
-(() => {
-  let ref = new URLSearchParams(location.search).get('ref') || '';
-  let first = true;
-  try {
-    ref ||= localStorage.getItem('s4t-ref') || '';
-    if (ref) localStorage.setItem('s4t-ref', ref);
-    first = !localStorage.getItem('s4t-seen');
-    localStorage.setItem('s4t-seen', '1');
-  } catch { /* storage blocked */ }
-  fetch('/api/hit', { method: 'POST', body: JSON.stringify({ ref, first }), keepalive: true }).catch(() => {});
-})();
 
 (async () => {
   drawThread();

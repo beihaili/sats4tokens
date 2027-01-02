@@ -13,7 +13,7 @@
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "PingFang SC", sans-serif; color: var(--fg); background: var(--bg); }
+body { margin: 0; font: 16px/1.55 system-ui, -apple-system, sans-serif; color: var(--fg); background: var(--bg); }
 a { color: var(--accent); }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
@@ -251,5 +251,22 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .ssr-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .ssr-table th, .ssr-table td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; white-space: nowrap; }
 .ssr-table td:last-child { white-space: normal; min-width: 180px; }
+
+.agent-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  padding: 8px 16px; background: var(--side); border-bottom: 1px solid var(--line); font-size: 13.5px; line-height: 1.4; }
+.agent-strip-text { margin: 0; color: var(--fg); }
+.agent-strip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.agent-strip-btn { display: inline-flex; align-items: center; padding: 5px 11px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg); text-decoration: none;
+  font-size: 13px; font-weight: 600; white-space: nowrap; }
+.agent-strip-btn:hover { border-color: var(--accent); color: var(--accent); }
+.agent-strip-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.agent-strip-btn.primary:hover { filter: brightness(.95); color: var(--accent-fg); }
+@media (prefers-color-scheme: dark) {
+  .agent-strip-btn.primary, .agent-strip-btn.primary:hover { color: #16171b; font-weight: 700; }
+}
+@media (max-width: 760px) {
+  .agent-strip { padding: 8px 10px; font-size: 12.5px; }
+}
 
 

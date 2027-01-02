@@ -1,7 +1,7 @@
 [hidden] { display: none !important; }
 :root { --fg: #17181c; --muted: #626673; --bg: #f3f4f6; --card: #fff; --accent: #f7931a; --ok: #1f9d55; --bad: #c62828; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 17px/1.5 system-ui, -apple-system, "PingFang SC", sans-serif; color: var(--fg); background: var(--bg); }
+body { margin: 0; font: 17px/1.5 system-ui, -apple-system, sans-serif; color: var(--fg); background: var(--bg); }
 .checkout { max-width: 460px; margin: 0 auto; padding: 24px 16px 48px; }
 h1 { margin: 0; font-size: 28px; }
 .tag { margin: 4px 0 20px; color: var(--muted); }
@@ -1411,3 +1411,52 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .pricing-table { font-size: 13px; font-variant-numeric: tabular-nums; }
 .pricing-table th, .pricing-table td { white-space: nowrap; padding: 6px 8px; }
 .pricing-table td:last-child { white-space: normal; min-width: 185px; }
+
+.home .top { margin-bottom: 20px; }
+.home .hero .pricetag { margin-top: 18px; }
+.home .flow { margin-top: 18px; }
+.hero-presence-wrap { display: inline-flex; align-items: center; gap: 6px; }
+
+.arcade-drawer { margin-top: 20px; }
+.arcade-drawer > summary { cursor: pointer; font-weight: 700; font-size: 16px; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.arcade-drawer > summary::-webkit-details-marker { display: none; }
+.arcade-drawer > summary::after { content: "Expand ↓"; font-size: 13px; font-weight: 600; color: var(--accent); }
+.arcade-drawer[open] > summary::after { content: "Hide ↑"; }
+.arcade-drawer .s4t-showcase { margin-top: 14px; }
+
+.verify-strip { border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line, #dfe1e6)); background: color-mix(in srgb, var(--ok) 5%, var(--card)); }
+.verify-strip h2 { font-size: 18px; margin: 0 0 6px; }
+.verify-strip .hint { margin: 0 0 10px; }
+.verify-strip-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 13.5px; }
+.verify-strip-links a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.verify-strip-links a:hover { text-decoration: underline; }
+
+.key-drawer > summary { cursor: pointer; font-weight: 700; font-size: 16px; color: var(--fg); }
+.key-drawer-body { margin-top: 12px; }
+.key-drawer-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+@media (max-width: 560px) { .key-drawer-metrics { grid-template-columns: 1fr; } }
+
+.errdoc { display: grid; gap: 10px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line, #e4e6eb); }
+.errdoc-input { resize: vertical; min-height: 82px; }
+.errdoc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.errdoc-btn { width: auto !important; margin: 0 !important; padding: 8px 14px; font-size: 14px; font-weight: 600; }
+.errdoc-clear { width: auto; margin: 0; padding: 8px 12px; font-size: 14px; }
+.errdoc-badge { margin-left: auto; }
+.errdoc-result { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line, #dfe1e6); background: var(--bg); }
+.errdoc-title { margin: 0 0 4px; font-size: 15.5px; color: var(--fg); }
+.errdoc-summary { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.errdoc-steps { margin: 0 0 8px; padding-left: 1.3em; font-size: 14px; line-height: 1.5; }
+.errdoc-steps li + li { margin-top: 4px; }
+.errdoc-cmd { margin-top: 8px; }
+
+.feedback-banner { border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line, #dfe1e6)); background: color-mix(in srgb, var(--accent) 6%, var(--card)); font-size: 14.5px; line-height: 1.5; }
+.feedback-banner p { margin: 0; }
+.feedback-banner a { color: var(--accent); font-weight: 600; }
+
+.checkout-doctor > summary { cursor: pointer; font-weight: 700; font-size: 15px; }
+.checkout-doctor .errdoc { margin: 12px 0 0; padding-bottom: 0; border-bottom: 0; }
+
+@media (prefers-color-scheme: dark) {
+  .errdoc-result { background: #15161a; border-color: var(--line); }
+  .verify-strip .guide-copy-line, .errdoc .guide-copy-line { background: #15161a; border-color: var(--line); }
+}

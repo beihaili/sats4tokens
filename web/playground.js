@@ -1,4 +1,4 @@
-import { fmtSats, fmtUsd } from '/calc-core.js?v=20261226';
+import { fmtSats, fmtUsd } from '/calc-core.js?v=20270101';
 import {
   PLAYGROUND_PRESETS,
   PLAYGROUND_PROTOCOLS,
@@ -6,8 +6,8 @@ import {
   buildPlaygroundRequest,
   buildPlaygroundSnippets,
   simulatePlaygroundResponse,
-} from '/playground-core.js?v=20261226';
-import { copyWithFeedback } from '/setup.js?v=20261226';
+} from '/playground-core.js?v=20270101';
+import { copyWithFeedback } from '/setup.js?v=20270101';
 
 const $ = (s) => document.querySelector(s);
 
@@ -15,8 +15,10 @@ export async function mountPlayground() {
   const modelSel = $('#pg-model');
   if (!modelSel) return;
 
-  const catalog = await fetch('/catalog.json?v=20261226').then((r) => r.json());
+  const catalog = await fetch('/catalog.json?v=20270101').then((r) => r.json());
   const models = catalog.models || [];
+  const countEl = $('#pg-model-count');
+  if (countEl && models.length) countEl.textContent = String(models.length);
   const byId = new Map(models.map((m) => [m.model, m]));
 
   const urlModel = new URLSearchParams(location.search).get('model');
@@ -35,7 +37,7 @@ export async function mountPlayground() {
     usdPerEur: catalog.defaultUsdPerEur || 1.07,
     origin: location.origin && location.origin !== 'null' ? location.origin : 'https://sats4tokens.com',
     lang: 'curl',
-    payMethod: 'x402',
+    payMethod: 'lightning',
   };
 
   let streamTimer = 0;

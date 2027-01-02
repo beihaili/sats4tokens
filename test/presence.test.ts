@@ -209,7 +209,7 @@ test('homepage showcase JS syntax, DOM contract, English-only copy, and brand/se
   // Zero Chinese characters in new/upgraded modules and showcase markup
   assert.equal(/[\u4e00-\u9fff]/.test(arcadeJs), false, 'web/arcade.js must be 100% English');
   assert.equal(/[\u4e00-\u9fff]/.test(presenceTs), false, 'src/presence.ts must be 100% English');
-  const showcaseMatch = indexHtml.match(/<div class="s4t-showcase"[\s\S]*?<nav class="flow"/);
+  const showcaseMatch = indexHtml.match(/<div class="s4t-showcase"[\s\S]*?<\/details>/);
   assert.ok(showcaseMatch, 's4t-showcase section missing from web/index.html');
   assert.equal(/[\u4e00-\u9fff]/.test(showcaseMatch[0]), false, 's4t-showcase markup must contain zero Chinese characters');
 

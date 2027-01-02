@@ -12,8 +12,8 @@ test('chat wallet keeps the key masked in UI while providing copy controls and f
   assert.match(chatHtml, /id="key-hint"/);
   assert.match(chatHtml, /id="key-copy"[^>]*aria-label="Copy full API key"/);
   assert.match(chatHtml, /id="forget-copy"[^>]*>Copy key</);
-  assert.match(chatHtml, /\/chat\.css\?v=20261226/);
-  assert.match(chatHtml, /\/chat\.js\?v=20261226/);
+  assert.match(chatHtml, /\/chat\.css\?v=20270101/);
+  assert.match(chatHtml, /\/chat\.js\?v=20270101/);
 
   // Key hint only renders the masked tail; copy buttons copy the live key via copyWithFeedback
   assert.match(chatJs, /\$\('#key-hint'\)\.textContent\s*=\s*'sk-…'\s*\+\s*key\.slice\(-4\)/);

@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <title>51-Model Cost Calculator (USDC, USDT, Lightning, Cashu) — Sats4Tokens</title>
+  <title>AI API Cost Calculator (USDC, USDT, Lightning, Cashu) — Sats4Tokens</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Compare real per-call and monthly AI API costs across 51 models in Base/Solana USDC, Tron USDT, Bitcoin Lightning sats, and Cashu eCash with prompt-cache savings.">
+  <meta name="description" content="Compare real per-call and monthly AI API costs across all catalog models in Base/Solana USDC, Tron USDT, Bitcoin Lightning sats, and Cashu eCash with prompt-cache savings.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sats4Tokens">
-  <meta property="og:title" content="51-Model AI API Cost Calculator — Sats4Tokens">
-  <meta property="og:description" content="Calculate token, prompt-cache, and monthly dev budget costs across 51 models in USDC, USDT, Lightning sats, and Cashu eCash.">
+  <meta property="og:title" content="AI API Cost Calculator — Sats4Tokens">
+  <meta property="og:description" content="Calculate token, prompt-cache, and monthly dev budget costs across all catalog models in USDC, USDT, Lightning sats, and Cashu eCash.">
   <meta property="og:url" content="https://sats4tokens.com/calculator">
   <link rel="canonical" href="https://sats4tokens.com/calculator">
   <meta property="og:image" content="https://sats4tokens.com/og-card.png">
@@ -19,7 +19,7 @@
   <link rel="alternate" type="text/markdown" href="/llms.txt">
   <link rel="alternate" type="application/json" href="/pricing.json">
   <link rel="alternate" type="text/csv" href="/pricing.csv">
-  <link rel="stylesheet" href="/style.css?v=20261226">
+  <link rel="stylesheet" href="/style.css?v=20270101">
 </head>
 <body class="calc-page">
   <main class="checkout wide">
@@ -40,22 +40,22 @@
 
     <section class="guide-hero">
       <div class="guide-hero-top">
-        <p class="eyebrow">51 Canonical Models · Zero Account · Shareable Budget State</p>
+        <p class="eyebrow"><span class="nmodels">48+</span> Canonical Models · Zero Account · Shareable Budget State</p>
         <button id="copy-share-url" type="button" class="guide-copy-btn">Copy share link</button>
       </div>
-      <h1>51-Model Cost Calculator</h1>
+      <h1>AI API Cost Calculator</h1>
       <p class="tag">Model your real per-request and monthly developer spend side-by-side in <strong>USDC</strong>, <strong>USDT</strong>, <strong>Lightning sats</strong>, and <strong>Cashu eCash</strong> — including prompt-cache savings and optimal prepaid key tier.</p>
     </section>
 
     <section class="card calc-controls-card" aria-labelledby="controls-heading">
       <div class="guide-section-head">
         <h2 id="controls-heading">Workload &amp; Market Inputs</h2>
-        <span id="catalog-source-pill" class="guide-pill">51-Model Canonical Catalog</span>
+        <span id="catalog-source-pill" class="guide-pill">Canonical Model Catalog</span>
       </div>
 
       <div class="calc-top-grid">
         <label class="guide-field">
-          <span>Active model (<span id="model-count-badge">51</span> available)</span>
+          <span>Active model (<span id="model-count-badge">48+</span> available)</span>
           <select id="calc-model" aria-label="Active model"></select>
         </label>
         <label class="guide-field">
@@ -169,13 +169,13 @@
 
     <section class="card" aria-labelledby="matrix-heading">
       <div class="guide-section-head">
-        <h2 id="matrix-heading">All 51 Models Side-by-Side</h2>
-        <span id="matrix-count" class="mcount">51 models</span>
+        <h2 id="matrix-heading">All Models Side-by-Side</h2>
+        <span id="matrix-count" class="mcount">All models</span>
       </div>
       <p class="hint">Click any row to load it into the calculator above. Prices shown per 1M tokens (or per image) and live workload estimates (snapshot checked 2026-12-26T00:00:00Z at 1 BTC = $96,000 USD; <a href="/pricing">static pricing table</a> · <a href="/pricing.json">JSON</a> · <a href="/pricing.csv">CSV</a>).</p>
 
       <div class="mtools">
-        <input id="matrix-search" type="search" class="msearch" placeholder="Filter 51 models by ID or vendor…" aria-label="Filter models">
+        <input id="matrix-search" type="search" class="msearch" placeholder="Filter models by ID or vendor…" aria-label="Filter models">
         <div id="vendor-chips" class="mchips" role="group" aria-label="Filter by vendor"></div>
       </div>
 
@@ -199,6 +199,7 @@
     </section>
   </main>
 
-  <script type="module" src="/calculator.js?v=20261226"></script>
+  <script src="/ref.js?v=20270101" defer></script>
+  <script type="module" src="/calculator.js?v=20270101"></script>
 </body>
 </html>

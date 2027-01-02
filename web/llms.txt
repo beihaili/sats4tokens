@@ -8,7 +8,7 @@ Anthropic-compatible inference base: https://sats4tokens.com
 
 ## Pricing & Machine-Readable Datasets (CC BY 4.0)
 
-- [Static Pricing Comparison Table](/pricing): Zero-JS server-rendered HTML table covering all 51 catalog models with official USD input, cached-read, and output rates alongside Sats4Tokens USD and satoshi rates per 1M tokens, BTC/USD reference snapshot ($96,000 at 2026-12-26T00:00:00Z), formula, worked 1M input + 200k output example, bonus tiers, and operator-price disclaimer.
+- [Static Pricing Comparison Table](/pricing): Zero-JS server-rendered HTML table covering all catalog models with official USD input, cached-read, and output rates alongside Sats4Tokens USD and satoshi rates per 1M tokens, BTC/USD reference snapshot ($96,000 at 2026-12-26T00:00:00Z), formula, worked 1M input + 200k output example, bonus tiers, and operator-price disclaimer.
 - [Rates Alias](/rates): Direct alias to the static zero-JS pricing comparison page.
 - [Pricing Dataset JSON](/pricing.json): CORS-open, no-key JSON dataset (CC BY 4.0) matching `/pricing` rows 1:1, including 5-minute cache-write rates where published.
 - [Pricing Dataset CSV](/pricing.csv): CORS-open, no-key CSV dataset (CC BY 4.0) with one row per model and UTC timestamp.
@@ -25,7 +25,7 @@ Anthropic-compatible inference base: https://sats4tokens.com
 
 ## Interactive Tools & Docs
 
-- [Cost Calculator](/calculator): Interactive 51-model token, cache-hit, and satoshi calculator.
+- [Cost Calculator](/calculator): Interactive multi-model token, cache-hit, and satoshi calculator.
 - [Offline API Playground](/playground): Deterministic fixture request builder and cURL/Python/TypeScript/Go snippet generator.
 - [Client Setup Guide](/guide): Copy-paste configs for Claude Code, Codex CLI, Cursor, OpenAI SDK, Anthropic SDK, OpenClaw, Cline, and cURL.
 - [Buy Prepaid Key](/buy): Checkout flow supporting Base/Solana USDC, Tron/Solana USDT, Lightning, and Cashu.

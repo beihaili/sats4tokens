@@ -7,7 +7,7 @@
   <title>Offline Interactive API Playground — Sats4Tokens</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Zero-key browser sandbox for OpenAI Chat Completions, Anthropic Messages, Gemini Native, and SSE streaming with live cost estimation and x402 / Lightning / Cashu walkthroughs.">
+  <meta name="description" content="Zero-key browser sandbox for OpenAI Chat Completions, Anthropic Messages, Gemini Native, and SSE streaming with live cost estimation and Lightning / Cashu walkthroughs.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Sats4Tokens">
   <meta property="og:title" content="Offline Interactive API Playground — Sats4Tokens">
@@ -16,7 +16,7 @@
   <link rel="canonical" href="https://sats4tokens.com/playground">
   <meta property="og:image" content="https://sats4tokens.com/og-card.png">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/style.css?v=20261226">
+  <link rel="stylesheet" href="/style.css?v=20270101">
 </head>
 <body class="play-page">
   <main class="checkout wide">
@@ -41,7 +41,7 @@
         <span class="guide-pill">Deterministic Mock Engine</span>
       </div>
       <h1>Offline Interactive API Playground</h1>
-      <p class="tag">Build and simulate <strong>OpenAI Chat Completions</strong>, <strong>Anthropic Messages</strong>, <strong>Gemini Native</strong>, and <strong>Streaming SSE</strong> requests directly in your browser — inspect live token cost, copy 4-language SDK snippets, and step through <strong>x402 / Lightning / Cashu</strong> payment headers.</p>
+      <p class="tag">Build and simulate <strong>OpenAI Chat Completions</strong>, <strong>Anthropic Messages</strong>, <strong>Gemini Native</strong>, and <strong>Streaming SSE</strong> requests directly in your browser — inspect live token cost, copy 4-language SDK snippets, and step through <strong>Lightning / Cashu</strong> prepaid key flows.</p>
     </section>
 
     <section class="card" aria-labelledby="proto-heading">
@@ -56,7 +56,7 @@
         <div class="pg-col">
           <div class="pg-form-row">
             <label class="guide-field">
-              <span>Model (51 canonical models)</span>
+              <span>Model (<span id="pg-model-count">48+</span> catalog models)</span>
               <select id="pg-model" aria-label="Playground model"></select>
             </label>
             <label class="guide-field">
@@ -124,7 +124,7 @@
       <article class="card" aria-labelledby="cost-heading">
         <div class="guide-section-head">
           <h2 id="cost-heading">3. Live Request Cost Estimator</h2>
-          <a id="pg-calc-link" class="guide-copy-btn" href="/calculator">Open in 51-Model Calculator →</a>
+          <a id="pg-calc-link" class="guide-copy-btn" href="/calculator">Open in Cost Calculator →</a>
         </div>
         <div id="pg-cost-stats" class="stats" style="margin-top:10px"></div>
         <div id="pg-cost-breakdown" class="pg-breakdown"></div>
@@ -156,10 +156,9 @@
         <h2 id="pay-walk-heading">5. Payment Header &amp; Settlement Walkthroughs</h2>
         <span class="guide-pill">Zero Custody · Exact-Once</span>
       </div>
-      <p class="hint">Inspect the exact HTTP wire headers for pay-per-call <strong>x402</strong>, live <strong>Lightning BOLT11</strong> key provisioning, and blinded <strong>Cashu eCash</strong> swaps.</p>
+      <p class="hint">Inspect the exact HTTP wire flow for live <strong>Lightning BOLT11</strong> key provisioning and blinded <strong>Cashu eCash</strong> swaps (prepaid Bearer API keys via <code>POST /api/buy</code>).</p>
       <div id="pg-pay-tabs" class="tabs" role="tablist" aria-label="Payment protocol walkthrough">
-        <button type="button" data-pay="x402" class="on" aria-selected="true">x402 (USDC HTTP 402)</button>
-        <button type="button" data-pay="lightning" aria-selected="false">⚡ Lightning BOLT11</button>
+        <button type="button" data-pay="lightning" class="on" aria-selected="true">⚡ Lightning BOLT11</button>
         <button type="button" data-pay="cashu" aria-selected="false">🥜 Cashu eCash (NUT-03/24)</button>
       </div>
       <p id="pg-walk-summary" class="hint"></p>
@@ -167,6 +166,7 @@
     </section>
   </main>
 
-  <script type="module" src="/playground.js?v=20261226"></script>
+  <script src="/ref.js?v=20270101" defer></script>
+  <script type="module" src="/playground.js?v=20270101"></script>
 </body>
 </html>
