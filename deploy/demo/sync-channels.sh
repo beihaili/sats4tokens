@@ -106,7 +106,6 @@ q() { printf "REPLACE INTO options (\`key\`, value) VALUES ('%s', '%s');\n" "$1"
   fi
   # EU relay branding: no "demo" wording in anything users see
   q SystemName "Sats4Tokens · Europe"
-  # Preserve live DB Notice unless an explicit server-local secrets/eu-notice.md override is present.
   # Escape backslashes BEFORE single quotes so default MySQL escaping cannot break out of the literal.
   if [ -s secrets/eu-notice.md ]; then
     q Notice "$(sed -e 's/\\/\\\\/g' -e "s/'/''/g" secrets/eu-notice.md)"
@@ -215,6 +214,44 @@ if [ "$PROBE_RATIO_OK" != "1" ] || [ "$PROBE_ABILITY_OK" != "1" ] || [ "$PROBE_E
   echo "ERROR: internal-status-probe derivation check failed (GroupRatio_has_key=${PROBE_RATIO_OK:-missing}, enabled_abilities=${PROBE_ABILITY_COUNT:-missing}, excluded_abilities=${PROBE_EXCL_COUNT:-missing}); refusing to start cashu-demo-newapi" >&2
   exit 1
 fi
+
+SOLE_AUTOBAN_IDS="$(docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi -N -B' <<'SQL'
+SELECT GROUP_CONCAT(DISTINCT sole.channel_id ORDER BY sole.channel_id SEPARATOR ',')
+FROM (
+  SELECT a.`group`, a.model, MIN(a.channel_id) AS channel_id
+  FROM abilities a
+  JOIN channels c ON c.id = a.channel_id
+  WHERE a.`group` IN ('default', 'internal-status-probe')
+    AND a.enabled = 1
+    AND c.status = 1
+  GROUP BY a.`group`, a.model
+  HAVING COUNT(DISTINCT a.channel_id) = 1
+) sole
+JOIN channels ch ON ch.id = sole.channel_id
+WHERE ch.status = 1
+  AND ch.auto_ban <> 0;
+SQL
+)"
+SOLE_AUTOBAN_COUNT=0
+if [ -n "$SOLE_AUTOBAN_IDS" ] && [ "$SOLE_AUTOBAN_IDS" != "NULL" ]; then
+  case ",${SOLE_AUTOBAN_IDS}," in
+    *,,*|*[!0-9,]*)
+      echo "ERROR: unexpected sole-route channel id list; refusing to start cashu-demo-newapi" >&2
+      exit 1
+      ;;
+  esac
+  SOLE_AUTOBAN_COUNT="$(docker exec -i "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -uroot newapi -N -B' <<SQL
+UPDATE channels
+SET auto_ban = 0
+WHERE status = 1
+  AND auto_ban <> 0
+  AND id IN (${SOLE_AUTOBAN_IDS});
+SELECT ROW_COUNT();
+SQL
+)"
+fi
+echo "sole-route auto_ban=0 guard: ${SOLE_AUTOBAN_COUNT:-0} channel(s) updated"
+
 docker start cashu-demo-newapi >/dev/null
 
 docker exec "$DEMO" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot newapi -N -e "select concat(count(*), \" channels (\", sum(status=1), \" enabled)\") from channels; select concat(count(*), \" abilities\") from abilities;"' 2>/dev/null
