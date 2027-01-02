@@ -868,7 +868,57 @@ export function renderPricingPageHtml(dataset: PricingDataset = buildPricingData
   <link rel="alternate" type="application/json" href="/datapackage.json">
   <meta property="og:image" content="https://sats4tokens.com/og-card.png">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/style.css?v=20261226">
+  <link rel="stylesheet" href="/style.css?v=20270101">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Sats4Tokens",
+        "url": "https://sats4tokens.com/pricing",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any",
+        "description": "Prepaid, hard-capped OpenAI and Anthropic-compatible API gateway for Claude Code, Codex CLI, and developer SDKs. Pay from $1 in Base/Solana USDC, Tron USDT, Bitcoin Lightning, or Cashu eCash with no account or KYC.",
+        "offers": {
+          "@type": "AggregateOffer",
+          "lowPrice": "1",
+          "highPrice": "500",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does Sats4Tokens pricing compare to official model maker list prices?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Flagship coding agent models like Claude Opus 5.5, Claude Sonnet 5.5, and GPT-6.1 Sol are billed per token below list price in USD and satoshis, with full prompt-cache read pricing published in /pricing.json and /pricing.csv under CC BY 4.0."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How can I verify real prompt-cache passthrough before loading larger credit?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Start with a $1 prepaid key and run npx prompt-cache-audit@0.3.0 --probe --strict locally to verify live prompt-cache read and write passthrough."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need an account, email, or credit card?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Pay with Base/Solana USDC, Tron TRC-20 USDT, Bitcoin Lightning, or Cashu eCash and receive a hard-capped Bearer API key directly."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body class="pricing-page">
   <main class="checkout wide">
@@ -948,6 +998,7 @@ export function renderPricingPageHtml(dataset: PricingDataset = buildPricingData
       <p class="hint">${escHtml(dataset.disclaimer)} Shared upstream routing means prompt prefixes can sit cache-adjacent to other tenants; do not send regulated secrets.</p>
     </section>
   </main>
+  <script src="/ref.js?v=20270101" defer></script>
 </body>
 </html>`;
 }

@@ -158,7 +158,7 @@ describe('perf equivalence: upstreams, md, funnel, and ledger fast paths', () =>
 
     const rep = f.report([o1, o2], 3, now);
     assert.equal(rep.length, 1);
-    assert.deepEqual(rep[0], { day: '2026-12-26', ref: 'x', views: 2, visitors: 1, orders: 1, paid: 1, money: 10 });
+    assert.deepEqual(rep[0], { day: '2026-12-26', ref: 'x', views: 2, visitors: 1, setupCopies: 0, orders: 1, paid: 1, money: 10 });
     const meth = f.methods([o1, o2], 3, now);
     assert.deepEqual(meth, [{ via: 'lightning', picked: 1, paid: 1, money: 10 }]);
   });

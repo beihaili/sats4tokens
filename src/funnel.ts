@@ -9,6 +9,7 @@ import type { Order } from './ledger.ts';
 export interface DayCounts {
   views: number;
   visitors: number; // first visits
+  setupCopies?: number;
 }
 interface Stats {
   days: Record<string, Record<string, DayCounts>>; // 'YYYY-MM-DD' (UTC) → ref → counts
@@ -58,6 +59,7 @@ export interface FunnelRow {
   ref: string;
   views: number;
   visitors: number;
+  setupCopies: number;
   orders: number; // key shop orders made (new keys + manual top-ups; auto top-ups are ref 'auto')
   paid: number;
   money: number; // FIAT paid (without bonus)
@@ -85,14 +87,24 @@ export class Funnel {
     }
   }
 
-  hit(ref: string, first: boolean, now: number): void {
+  private bucket(ref: string, now: number): DayCounts {
     const safeRef = cleanRef(ref);
     const dk = dayOf(now);
     const day = Object.hasOwn(this.data.days, dk) ? this.data.days[dk]! : (this.data.days[dk] = Object.create(null));
     const key = !Object.hasOwn(day, safeRef) && Object.keys(day).length >= MAX_REFS_PER_DAY ? 'other' : safeRef;
-    const c = Object.hasOwn(day, key) ? day[key]! : (day[key] = { views: 0, visitors: 0 });
+    return Object.hasOwn(day, key) ? day[key]! : (day[key] = { views: 0, visitors: 0 });
+  }
+
+  hit(ref: string, first: boolean, now: number): void {
+    const c = this.bucket(ref, now);
     c.views++;
     if (first) c.visitors++;
+    this.dirty = true;
+  }
+
+  setupCopy(ref: string, now: number): void {
+    const c = this.bucket(ref, now);
+    c.setupCopies = (c.setupCopies ?? 0) + 1;
     this.dirty = true;
   }
 
@@ -116,12 +128,14 @@ export class Funnel {
     const row = (day: string, ref: string) => {
       const k = day + ' ' + ref;
       let r = rows.get(k);
-      if (!r) rows.set(k, (r = { day, ref, views: 0, visitors: 0, orders: 0, paid: 0, money: 0 }));
+      if (!r) rows.set(k, (r = { day, ref, views: 0, visitors: 0, setupCopies: 0, orders: 0, paid: 0, money: 0 }));
       return r;
     };
     for (const [day, refs] of Object.entries(this.data.days)) {
       if (day < from) continue;
-      for (const [ref, c] of Object.entries(refs)) Object.assign(row(day, ref), { views: c.views, visitors: c.visitors });
+      for (const [ref, c] of Object.entries(refs)) {
+        Object.assign(row(day, ref), { views: c.views, visitors: c.visitors, setupCopies: c.setupCopies ?? 0 });
+      }
     }
     for (let i = 0; i < orders.length; i++) {
       const o = orders[i];

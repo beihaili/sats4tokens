@@ -31,8 +31,8 @@ test('Funnel: views per day and ref, joined with orders and payments; survives a
   const old = Object.assign(makeKeyOrder('1', { ...opts, now: DAY1 - 30 * 86400_000 }), { ref: 'x' });
   const rows = f.report([paid, open, old], 14, DAY1);
   assert.deepEqual(rows, [
-    { day: '2026-10-09', ref: 'hn', views: 2, visitors: 1, orders: 2, paid: 1, money: 5 },
-    { day: '2026-10-09', ref: 'direct', views: 1, visitors: 1, orders: 0, paid: 0, money: 0 },
+    { day: '2026-10-09', ref: 'hn', views: 2, visitors: 1, setupCopies: 0, orders: 2, paid: 1, money: 5 },
+    { day: '2026-10-09', ref: 'direct', views: 1, visitors: 1, setupCopies: 0, orders: 0, paid: 0, money: 0 },
   ]);
   f.flush(DAY1);
   assert.deepEqual(new Funnel(file).report([], 14, DAY1).map((r) => r.views), [2, 1]);

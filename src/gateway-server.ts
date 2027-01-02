@@ -1617,7 +1617,10 @@ export async function createGatewayServer(options: GatewayServerOptions = {}): P
       if (!parsed.ok) return send(res, parsed.status, { error: parsed.error });
       const b = parsed.value;
       const ref = (b.page === 'claim' ? 'proof-' : '') + cleanRef(b.ref);
-      if (!/bot|crawl|spider|preview|headless/i.test(req.headers['user-agent'] ?? '')) funnel.hit(ref, b.first === true, Date.now());
+      if (!/bot|crawl|spider|preview|headless/i.test(req.headers['user-agent'] ?? '')) {
+        if (b.event === 'setup_copied') funnel.setupCopy(ref, Date.now());
+        else funnel.hit(ref, b.first === true, Date.now());
+      }
       return send(res, 204, '');
     }
 

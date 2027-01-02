@@ -4,7 +4,7 @@
 // shows a stale number of ours. A row whose model the pool can't call is left out.
 import type { ModelPrice } from './keyshop.ts';
 
-export const CHECKED = '2026-12-06';
+export const CHECKED = '2027-01-01';
 export const SOURCES = {
   list: ['https://www.anthropic.com/pricing', 'https://openai.com/api/pricing'],
   ppq: 'https://ppq.ai/models',

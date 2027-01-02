@@ -1,7 +1,7 @@
 // Operator page: balance + orders from /admin, inline-confirmed withdraw.
 // The key stays in the URL hash (#key=...) and is sent via the x-admin-key request header
 // so it does not appear in HTTP query strings or proxy access logs.
-import { copyWithFeedback } from '/setup.js?v=20261226';
+import { copyWithFeedback } from '/setup.js?v=20270101';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -123,12 +123,11 @@ async function load({ manual = false } = {}) {
     const refunds = a.orders.filter((o) => o.topup?.needsRefund);
     $('#refunds').hidden = refunds.length === 0;
     $('#refunds').textContent = `Needs refund (top-up paid, key gone): ${refunds.map((o) => `${o.id} ${o.money} ${o.fiat.toUpperCase()} ${o.paid?.sats} sat`).join(' · ')}`;
-    // funnel: views → first visits → orders → paid, per UTC day and ref (which post they came from)
     $('#funnel-card').hidden = !a.funnel?.length && !a.methods?.length;
-    const tot = (a.funnel ?? []).reduce((t, r) => ({ views: t.views + r.views, visitors: t.visitors + r.visitors, orders: t.orders + r.orders, paid: t.paid + r.paid, money: t.money + r.money }), { views: 0, visitors: 0, orders: 0, paid: 0, money: 0 });
-    $('#funnel').innerHTML = '<thead><tr><th class="name">Day</th><th class="name">Ref</th><th>Views</th><th>New</th><th>Orders</th><th>Paid</th><th>Money</th></tr></thead><tbody>' +
-      (a.funnel ?? []).map((r) => `<tr><td class="name">${r.day.slice(5)}</td><td class="name">${esc(r.ref)}</td><td>${r.views}</td><td>${r.visitors}</td><td>${r.orders}</td><td>${r.paid}</td><td>${r.money ? f(r.money) : ''}</td></tr>`).join('') +
-      `<tr class="vendor"><td class="name">14 days</td><td></td><td>${tot.views}</td><td>${tot.visitors}</td><td>${tot.orders}</td><td>${tot.paid}</td><td>${f(tot.money)}</td></tr></tbody>`;
+    const tot = (a.funnel ?? []).reduce((t, r) => ({ views: t.views + r.views, visitors: t.visitors + r.visitors, setupCopies: t.setupCopies + (r.setupCopies ?? 0), orders: t.orders + r.orders, paid: t.paid + r.paid, money: t.money + r.money }), { views: 0, visitors: 0, setupCopies: 0, orders: 0, paid: 0, money: 0 });
+    $('#funnel').innerHTML = '<thead><tr><th class="name">Day</th><th class="name">Ref</th><th>Views</th><th>New</th><th>Setup copies</th><th>Orders</th><th>Paid</th><th>Money</th></tr></thead><tbody>' +
+      (a.funnel ?? []).map((r) => `<tr><td class="name">${r.day.slice(5)}</td><td class="name">${esc(r.ref)}</td><td>${r.views}</td><td>${r.visitors}</td><td>${r.setupCopies ?? 0}</td><td>${r.orders}</td><td>${r.paid}</td><td>${r.money ? f(r.money) : ''}</td></tr>`).join('') +
+      `<tr class="vendor"><td class="name">14 days</td><td></td><td>${tot.views}</td><td>${tot.visitors}</td><td>${tot.setupCopies}</td><td>${tot.orders}</td><td>${tot.paid}</td><td>${f(tot.money)}</td></tr></tbody>`;
     $('#methods').innerHTML = '<thead><tr><th class="name">Method</th><th>Opened</th><th>Paid</th><th>Money</th></tr></thead><tbody>' +
       (a.methods ?? []).map((r) => `<tr><td class="name">${icon(r.via)} ${esc(r.via)}</td><td>${r.via === 'cashu' ? '–' : r.picked}</td><td>${r.paid}</td><td>${r.money ? f(r.money) : ''}</td></tr>`).join('') + '</tbody>';
     renderStable(a);
